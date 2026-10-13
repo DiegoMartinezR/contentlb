@@ -69,21 +69,11 @@ services:
         volumes:
             - dbdata:/var/lib/mysql
         healthcheck:
-            test:
-                [
-                    "CMD",
-                    "mysqladmin",
-                    "ping",
-                    "-h",
-                    "127.0.0.1",
-                    "-u",
-                    "root",
-                    "-p${DB_ROOT_PASSWORD:-root_password}",
-                ]
-            interval: 10s
+            test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1"]
+            interval: 5s
             timeout: 5s
-            retries: 12
-            start_period: 60s
+            retries: 30
+            start_period: 30s
         networks:
             internal:
 
