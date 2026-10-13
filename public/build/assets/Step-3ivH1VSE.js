@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/StepSimple-BFHnatwQ.js","assets/vendor-react-KJ4QV0zo.js","assets/StepKuchara-VKc4TygL.js"])))=>i.map(i=>d[i]);
+import{_ as r}from"./preload-helper-DAHR15QK.js";import{R as _}from"./vendor-react-KJ4QV0zo.js";_.lazy(()=>r(()=>import("./StepSimple-BFHnatwQ.js"),__vite__mapDeps([0,1]))),_.lazy(()=>r(()=>import("./StepKuchara-VKc4TygL.js"),__vite__mapDeps([2,1])));

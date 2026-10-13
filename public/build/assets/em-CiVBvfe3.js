@@ -1,0 +1,1 @@
+import{j as t}from"./vendor-react-KJ4QV0zo.js";import{H as e}from"./HtmlContent-CNUeVxRe.js";const o=(o="")=>t.jsx(e,{html:String(o).replace(/\*(.*?)\*/g,'<span style="color: #ec4899">$1</span>')});export{o as e};

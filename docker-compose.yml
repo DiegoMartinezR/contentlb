@@ -1,0 +1,123 @@
+# Larbis
+#
+#   docker compose up -d --build     levanta php, nginx, mysql y el scheduler
+#   docker compose down              baja el stack (el volumen de la base queda)
+#   docker compose logs -f php       ver el bootstrap del entrypoint
+#
+# El nginx del host termina el TLS y hace proxy_pass a 127.0.0.1:${APP_PORT:-8120}.
+# Nada de esto se publica a internet directo: los puertos van atados al loopback.
+name: larbis
+
+services:
+    php:
+        build:
+            context: ./docker/php
+        image: larbis/php
+        container_name: larbis-php
+        restart: unless-stopped
+        working_dir: /var/www/html
+        volumes:
+            - .:/var/www/html
+            - storage_data:/var/www/html/storage/app
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "php",
+                    "-r",
+                    "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);",
+                ]
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            # Largo a proposito: el primer arranque corre composer install.
+            start_period: 10m
+        depends_on:
+            mysql:
+                condition: service_healthy
+        networks:
+            internal:
+
+    nginx:
+        image: nginx:1.27-alpine
+        container_name: larbis-nginx
+        restart: unless-stopped
+        ports:
+            - "${APP_PORT:-8120}:80"
+        volumes:
+            - .:/var/www/html:ro
+            - storage_data:/var/www/html/storage/app:ro
+            - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+        # Arranca recien cuando php-fpm escucha (evita 502 durante composer).
+        depends_on:
+            php:
+                condition: service_healthy
+        networks:
+            internal:
+
+    mysql:
+        image: mysql:8.0
+        container_name: larbis-mysql
+        restart: unless-stopped
+        command: --default-authentication-plugin=caching_sha2_password
+        environment:
+            MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_password}
+            MYSQL_DATABASE: ${DB_DATABASE:-larbis_db}
+            MYSQL_USER: ${DB_USERNAME:-larbis_user}
+            MYSQL_PASSWORD: ${DB_PASSWORD:-larbis_password}
+            TZ: America/Lima
+        volumes:
+            - dbdata:/var/lib/mysql
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "mysqladmin",
+                    "ping",
+                    "-h",
+                    "127.0.0.1",
+                    "-u",
+                    "root",
+                    "-p${DB_ROOT_PASSWORD:-root_password}",
+                ]
+            interval: 10s
+            timeout: 5s
+            retries: 12
+            start_period: 60s
+        networks:
+            internal:
+
+    # app/Console/Kernel.php tiene tareas programadas.
+    scheduler:
+        build:
+            context: ./docker/php
+        image: larbis/php
+        container_name: larbis-scheduler
+        restart: unless-stopped
+        # Como www-data, igual que php-fpm. Corriendo como root, cada schedule:run
+        # rehacia la cache de paginas con carpetas de root y el formulario de
+        # contacto dejaba de poder escribir en storage/framework/cache.
+        user: www-data
+        working_dir: /var/www/html
+        volumes:
+            - .:/var/www/html
+            - storage_data:/var/www/html/storage/app
+        entrypoint:
+            [
+                "sh",
+                "-c",
+                "while true; do php artisan schedule:run --no-interaction >> /dev/null 2>&1; sleep 60; done",
+            ]
+        depends_on:
+            php:
+                condition: service_healthy
+        networks:
+            internal:
+
+networks:
+    internal:
+        driver: bridge
+
+volumes:
+    dbdata:
+    storage_data:

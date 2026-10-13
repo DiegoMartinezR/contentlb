@@ -1,0 +1,1 @@
+import{j as c}from"./vendor-react-KJ4QV0zo.js";function s(){return c.jsx("section",{className:"h-[calc(100dvh-120px)] min-h-[calc(100dvh-18dvh)]",children:c.jsx("section",{className:"pb-10 lg:pb-20 !pb-20"})})}export{s as default};

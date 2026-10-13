@@ -1,0 +1,191 @@
+@import "./quill-link-modal-fix.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Colores personalizados para compatibilidad */
+
+.text-shadow {
+    /* o el color que prefieras */
+    text-shadow: 0px 0px 32px rgba(0, 0, 0, 0.5);
+}
+
+.hamburguesa {
+    @apply w-10 h-10 rounded-lg cursor-pointer;
+}
+
+.menu:checked ~ label p:nth-child(2) {
+    @apply hidden;
+}
+
+.menu:checked ~ label p:nth-child(1) {
+    @apply -rotate-45 translate-y-[3px];
+}
+
+.menu:checked ~ label p:nth-child(3) {
+    @apply rotate-45 -translate-y-[5px];
+}
+
+.filepond--label-action {
+    @apply w-full h-full cursor-pointer;
+}
+
+#formVoucher {
+    @apply cursor-pointer;
+}
+
+.filepond--list-scroller {
+    margin-top: 20px !important;
+}
+
+.filepond--list-scroller {
+    @apply !z-50;
+}
+
+#main-header {
+    position: -webkit-sticky; /* Para Safari */
+    position: sticky;
+    top: 0;
+}
+
+.swiper-pagination-slider .swiper-pagination-bullet {
+    width: 10px;
+    height: 10px;
+    border-radius: 100px;
+    background-color: #0082ca !important;
+}
+
+.swiper-pagination-slider
+    .swiper-pagination-bullet:not(.swiper-pagination-bullet-active) {
+    background-color: #ffffff !important;
+    opacity: 1;
+}
+
+.swiper-pagination-fullcard .swiper-pagination-bullet {
+    width: 16px;
+    height: 16px;
+    border-radius: 100px;
+    background-color: #0082ca !important;
+}
+
+.swiper-pagination-fullcard
+    .swiper-pagination-bullet:not(.swiper-pagination-bullet-active) {
+    background-color: #ccc !important;
+    opacity: 1;
+}
+
+
+/* Animación para el carousel de marcas */
+@keyframes scroll {
+    0% {
+        transform: translateX(0);
+    }
+    100% {
+        transform: translateX(-50%);
+    }
+}
+
+.animate-scroll {
+    animation: scroll 40s linear infinite;
+}
+
+.animate-scroll:hover {
+    animation-play-state: paused;
+}
+
+/* Centrar el modal de enlace de Quill en pantalla */
+.ql-tooltip.ql-editing {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    z-index: 9999 !important;
+}
+
+/* Indicador de Tiempo Real (Punto que pulsa) */
+.live-dot {
+    width: 8px;
+    height: 8px;
+    background-color: #22c55e;
+    border-radius: 50%;
+    display: inline-block;
+    box-shadow: 0 0 0 rgba(34, 197, 94, 0.4);
+    animation: pulse-green 2s infinite;
+}
+
+@keyframes pulse-green {
+    0% {
+        transform: scale(0.95);
+        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+    }
+    70% {
+        transform: scale(1);
+        box-shadow: 0 0 0 10px rgba(34, 197, 94, 0);
+    }
+    100% {
+        transform: scale(0.95);
+        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+    }
+}
+
+/* =========================================
+   Twenty Streetwear - Custom Typography
+   .text-twenty  : outline/stroke text effect
+   .font-bebas   : Bebas Neue display font
+========================================= */
+
+.text-twenty {
+    -webkit-text-stroke: 3px rgba(255, 255, 255, 0.699);
+    color: transparent;
+}
+
+/* Twenty Swiper - Distressed BG overlay */
+.twenty-distressed {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+}
+
+/* Global Styled Scrollbar (Normal thickness, rounded full thumb, padding-box border effect) */
+*::-webkit-scrollbar,
+html::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+}
+
+/* Ocultar botones de flecha (arriba y abajo) */
+*::-webkit-scrollbar-button,
+html::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+/* Track con bg blanco transparentado */
+*::-webkit-scrollbar-track,
+html::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 99px;
+}
+
+/* Thumb más claro y redondeado */
+*::-webkit-scrollbar-thumb,
+html::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.65);
+    border-radius: 99px;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover,
+html::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(255, 255, 255, 0.95);
+}
+
+/* Firefox Compatibility */
+* {
+    scrollbar-width: auto;
+    scrollbar-color: rgba(255, 255, 255, 0.65) rgba(255, 255, 255, 0.1);
+}
+
+
