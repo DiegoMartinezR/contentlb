@@ -27,10 +27,6 @@ composer.lock
 /storage/public
 /storage/app/pages.json
 /storage/app/backup.sql
-/public/assets/resources/icon.png
-/public/assets/resources/logo.png
-/public/assets/resources/loading.png
-/public/assets/resources/logo-footer.png
 /public/assets/resources/job-application.png
 /public/assets/resources/testimonials.png
 /public/assets/resources/unsubscribe.png
