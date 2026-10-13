@@ -1,0 +1,1 @@
+import"./vendor-react-KJ4QV0zo.js";import{C as r,S as t}from"./SettingsRest-Bim76AM1.js";import{G as o}from"./GalleryRest-Da8jPorb.js";import"./BasicRest-B9_Ur0_q.js";import"./RightBar-AqdcodyB.js";import"./___vite-browser-external_commonjs-proxy-BFTEnraO.js";import"./CardProductKatya-CI1jvCs3.js";import"./BooleanLimit-q2Ad9fGY.js";new o,new r,new t;
