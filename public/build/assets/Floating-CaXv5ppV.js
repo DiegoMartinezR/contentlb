@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/WhatsApp-mn2aShMd.js","assets/vendor-react-KJ4QV0zo.js","assets/General-DX5cHF-O.js","assets/vendor-motion-vFShPB7i.js","assets/WhatsAppSeller-Bta7h0YB.js"])))=>i.map(i=>d[i]);
+import{_ as p}from"./preload-helper-DAHR15QK.js";import{R as r}from"./vendor-react-KJ4QV0zo.js";r.lazy(()=>p(()=>import("./WhatsApp-mn2aShMd.js"),__vite__mapDeps([0,1,2,3]))),r.lazy(()=>p(()=>import("./WhatsAppSeller-Bta7h0YB.js"),__vite__mapDeps([4,1,2,3])));

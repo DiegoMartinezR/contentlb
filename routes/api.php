@@ -17,6 +17,8 @@ use App\Http\Controllers\Admin\BlogCategoryController as AdminBlogCategoryContro
 
 use App\Http\Controllers\Admin\CollectionController as AdminCollectionController;
 use App\Http\Controllers\Admin\PostController as AdminPostController;
+use App\Http\Controllers\Admin\B2bProductController as AdminB2bProductController;
+use App\Http\Controllers\Admin\B2bBannerController as AdminB2bBannerController;
 use App\Http\Controllers\Admin\InnovationController as AdminInnovationController;
 use App\Http\Controllers\Admin\ApplicationController as AdminApplicationController;
 use App\Http\Controllers\Admin\AttributeController as AdminAttributeController;
@@ -81,12 +83,14 @@ use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Admin\ClientController as AdminClientController;
 use App\Http\Controllers\Admin\SellerController;
 use App\Http\Controllers\Admin\JobApplicationController as AdminJobApplicationController;
+use App\Http\Controllers\Admin\CommentController as AdminCommentController;
 use App\Http\Controllers\Admin\FillableController;
 use App\Http\Controllers\Admin\RoleHasMenuController;
 use App\Http\Controllers\AuthClientController;
 use App\Http\Controllers\JobApplicationController;
 // Public
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CommentController;
 use App\Http\Controllers\BlogCategoryController;
 use App\Http\Controllers\BlogController;
 use App\Http\Controllers\ComplaintController;
@@ -205,6 +209,8 @@ Route::get('/subcategories/media/{uuid}', [AdminSubCategoryController::class, 'm
 Route::get('/brands/media/{uuid}', [AdminBrandController::class, 'media']);
 Route::get('/testimonies/media/{uuid}', [AdminTestimonyController::class, 'media']);
 Route::get('/posts/media/{uuid}', [AdminPostController::class, 'media']);
+Route::get('/b2b-products/media/{uuid}', [AdminB2bProductController::class, 'media']);
+Route::get('/b2b-banners/media/{uuid}', [AdminB2bBannerController::class, 'media']);
 Route::get('/innovations/media/{uuid}', [AdminInnovationController::class, 'media']);
 Route::get('/services/media/{uuid}', [AdminServiceController::class, 'media']);
 Route::get('/projects/media/{uuid}', [AdminProjectController::class, 'media']);
@@ -268,6 +274,11 @@ Route::get('/items/tags', [ItemController::class, 'getTags']);
 Route::get('/items/variants/{agrupador}', [ItemController::class, 'getVariants']);
 Route::get('/catalog/context', [App\Http\Controllers\CatalogController::class, 'context']);
 Route::get('/products-feed.json', [App\Http\Controllers\CatalogController::class, 'productsFeed']);
+
+// Comentarios / Reviews Public
+Route::get('/comments/item/{id}', [CommentController::class, 'byItem']);
+Route::post('/comments', [CommentController::class, 'store']);
+Route::post('/comments/{id}/helpful', [CommentController::class, 'helpful']);
 
 
 // ====================================
@@ -402,6 +413,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/items/variants/{agrupador}', [AdminItemController::class, 'getVariants']);
     Route::delete('/items/variant/{id}', [AdminItemController::class, 'deleteVariant']);
 
+    // Comentarios Admin
+    Route::get('/comments', [AdminCommentController::class, 'all']);
+    Route::get('/comments/{id}', [AdminCommentController::class, 'get']);
+    Route::post('/comments/paginate', [AdminCommentController::class, 'paginate']);
+    Route::match(['post', 'patch'], '/comments/status', [AdminCommentController::class, 'toggleStatus']);
+    Route::post('/comments/archive', [AdminCommentController::class, 'archive']);
+    Route::post('/comments/restore', [AdminCommentController::class, 'restoreComment']);
+    Route::delete('/comments/{id}', [AdminCommentController::class, 'delete']);
+
     // Cupones
     Route::post('/coupons', [AdminCouponController::class, 'save']);
     Route::post('/coupons/paginate', [AdminCouponController::class, 'paginate']);
@@ -494,6 +514,22 @@ Route::middleware('auth')->group(function () {
     Route::patch('/posts/status', [AdminPostController::class, 'status']);
     Route::patch('/posts/{field}', [AdminPostController::class, 'boolean']);
     Route::delete('/posts/{id}', [AdminPostController::class, 'delete']);
+
+    Route::get('/b2b-products', [AdminB2bProductController::class, 'all']);
+    Route::get('/b2b-products/{id}', [AdminB2bProductController::class, 'get']);
+    Route::post('/b2b-products', [AdminB2bProductController::class, 'save']);
+    Route::post('/b2b-products/paginate', [AdminB2bProductController::class, 'paginate']);
+    Route::patch('/b2b-products/status', [AdminB2bProductController::class, 'status']);
+    Route::patch('/b2b-products/{field}', [AdminB2bProductController::class, 'boolean']);
+    Route::delete('/b2b-products/{id}', [AdminB2bProductController::class, 'delete']);
+
+    Route::get('/b2b-banners', [AdminB2bBannerController::class, 'all']);
+    Route::get('/b2b-banners/{id}', [AdminB2bBannerController::class, 'get']);
+    Route::post('/b2b-banners', [AdminB2bBannerController::class, 'save']);
+    Route::post('/b2b-banners/paginate', [AdminB2bBannerController::class, 'paginate']);
+    Route::patch('/b2b-banners/status', [AdminB2bBannerController::class, 'status']);
+    Route::patch('/b2b-banners/{field}', [AdminB2bBannerController::class, 'boolean']);
+    Route::delete('/b2b-banners/{id}', [AdminB2bBannerController::class, 'delete']);
 
     Route::post('/innovations', [AdminInnovationController::class, 'save']);
     Route::post('/innovations/paginate', [AdminInnovationController::class, 'paginate']);

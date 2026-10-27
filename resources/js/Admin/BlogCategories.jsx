@@ -15,6 +15,21 @@ import ReactAppend from "../Utils/ReactAppend";
 import Fillable from "../Utils/Fillable";
 const categoriesRest = new BlogCategoriesRest();
 
+// Helper para convertir hex a rgba con opacidad
+const hexToRgba = (hex, opacity = 1) => {
+    if (!hex) return `rgba(164, 125, 68, ${opacity})`;
+    let c = String(hex).replace("#", "").trim();
+    if (c.length === 3) {
+        c = c.split("").map((x) => x + x).join("");
+    }
+    const num = parseInt(c, 16);
+    if (isNaN(num)) return `rgba(164, 125, 68, ${opacity})`;
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+};
+
 const BlogCategories = () => {
     const gridRef = useRef();
     const modalRef = useRef();
@@ -25,8 +40,13 @@ const BlogCategories = () => {
     const descriptionRef = useRef();
     const bannerRef = useRef();
     const imageRef = useRef();
+    const backgroundColorRef = useRef();
+    const textColorRef = useRef();
 
     const [isEditing, setIsEditing] = useState(false);
+    const [previewBg, setPreviewBg] = useState("#F8F3E8");
+    const [previewColor, setPreviewColor] = useState("#A47D44");
+    const [previewName, setPreviewName] = useState("");
 
     const onModalOpen = (data) => {
         if (data?.id) setIsEditing(true);
@@ -36,9 +56,19 @@ const BlogCategories = () => {
         if (bannerRef.resetDeleteFlag) bannerRef.resetDeleteFlag();
         if (imageRef.resetDeleteFlag) imageRef.resetDeleteFlag();
 
+        const bg = data?.background_color || "#F8F3E8";
+        const text = data?.text_color || "#A47D44";
+        const name = data?.name ?? "";
+
         idRef.current.value = data?.id ?? "";
-        nameRef.current.value = data?.name ?? "";
+        nameRef.current.value = name;
         descriptionRef.current.value = data?.description ?? "";
+        if (backgroundColorRef.current) backgroundColorRef.current.value = bg;
+        if (textColorRef.current) textColorRef.current.value = text;
+        setPreviewBg(bg);
+        setPreviewColor(text);
+        setPreviewName(name);
+
         bannerRef.image.src = data?.banner ? `/storage/images/category/${data.banner}` : '';
         bannerRef.current.value = null;
         imageRef.image.src = data?.image ? `/storage/images/category/${data.image}` : '';
@@ -54,6 +84,8 @@ const BlogCategories = () => {
             id: idRef.current.value || undefined,
             name: nameRef.current.value,
             description: descriptionRef.current.value,
+            background_color: backgroundColorRef.current.value,
+            text_color: textColorRef.current.value,
         };
 
         const formData = new FormData();
@@ -167,7 +199,42 @@ const BlogCategories = () => {
                     {
                         dataField: "description",
                         caption: "Descripción",
-                        width: "50%",
+                        width: "35%",
+                    },
+                    {
+                        caption: "Diseño Card",
+                        width: "160px",
+                        allowFiltering: false,
+                        cellTemplate: (container, { data }) => {
+                            $(container).empty();
+                            const bg = data.background_color || "#F8F3E8";
+                            const text = data.text_color || "#A47D44";
+                            const c1 = hexToRgba(text, 0.22);
+                            const c2 = hexToRgba(text, 0.08);
+                            ReactAppend(
+                                container,
+                                <div
+                                    className="d-flex align-items-center justify-content-center p-1.5 rounded border"
+                                    style={{ backgroundColor: bg }}
+                                >
+                                    <span
+                                        className="badge rounded-pill d-inline-flex align-items-center gap-1"
+                                        style={{
+                                            backgroundColor: hexToRgba(text, 0.16),
+                                            color: text,
+                                            fontSize: "11px",
+                                            padding: "4px 9px",
+                                        }}
+                                    >
+                                        <span
+                                            className="rounded-circle d-inline-block"
+                                            style={{ width: "7px", height: "7px", backgroundColor: text }}
+                                        />
+                                        <span>{data.name || "Categoría"}</span>
+                                    </span>
+                                </div>
+                            );
+                        },
                     },
                       Fillable.has('blog_categories', 'image') && {
                         dataField: "image",
@@ -317,12 +384,107 @@ const BlogCategories = () => {
                             label="Categoría"
                             rows={2}
                             required
+                            onChange={(e) => setPreviewName(e.target.value)}
                         />
                         <TextareaFormGroup
                             eRef={descriptionRef}
                             label="Descripción"
                             rows={3}
                         />
+
+                        {/* Configuración de colores para tarjetas de blog */}
+                        <div className="mt-3 pt-3 border-top">
+                            <label className="form-label fw-bold d-block text-muted small text-uppercase mb-2">
+                                Personalización de Card de Post (Blog)
+                            </label>
+                            <div className="row g-3">
+                                {/* Color de fondo del card */}
+                                <div className="col-md-6">
+                                    <label className="form-label fw-semibold">Color de Fondo del Card</label>
+                                    <div className="input-group">
+                                        <input
+                                            ref={backgroundColorRef}
+                                            type="color"
+                                            className="form-control form-control-color"
+                                            defaultValue="#F8F3E8"
+                                            onChange={(e) => setPreviewBg(e.target.value)}
+                                            style={{ width: "48px", cursor: "pointer", height: "38px" }}
+                                        />
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            value={previewBg}
+                                            placeholder="#F8F3E8"
+                                            onChange={(e) => {
+                                                setPreviewBg(e.target.value);
+                                                if (backgroundColorRef.current) backgroundColorRef.current.value = e.target.value;
+                                            }}
+                                        />
+                                    </div>
+                                    <small className="text-muted d-block mt-1">Color de fondo para los cards de post de esta categoría.</small>
+                                </div>
+
+                                {/* Color de punto y nombre de categoría */}
+                                <div className="col-md-6">
+                                    <label className="form-label fw-semibold">Color de Punto y Nombre</label>
+                                    <div className="input-group">
+                                        <input
+                                            ref={textColorRef}
+                                            type="color"
+                                            className="form-control form-control-color"
+                                            defaultValue="#A47D44"
+                                            onChange={(e) => setPreviewColor(e.target.value)}
+                                            style={{ width: "48px", cursor: "pointer", height: "38px" }}
+                                        />
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            value={previewColor}
+                                            placeholder="#A47D44"
+                                            onChange={(e) => {
+                                                setPreviewColor(e.target.value);
+                                                if (textColorRef.current) textColorRef.current.value = e.target.value;
+                                            }}
+                                        />
+                                    </div>
+                                    <small className="text-muted d-block mt-1">Color del punto, del texto y fondo suave del botón.</small>
+                                </div>
+
+                                {/* Vista previa en vivo */}
+                                <div className="col-12 mt-2">
+                                    <div className="p-3 rounded border text-center shadow-xs" style={{ backgroundColor: previewBg, transition: 'all 0.3s ease' }}>
+                                        <span className="small text-muted d-block mb-2" style={{ fontSize: '11px' }}>
+                                            Vista previa del card y botón de categoría:
+                                        </span>
+                                        <div
+                                            className="d-inline-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill"
+                                            style={{
+                                                backgroundColor: hexToRgba(previewColor, 0.16),
+                                                color: previewColor,
+                                            }}
+                                        >
+                                            <span
+                                                className="rounded-circle d-inline-block"
+                                                style={{
+                                                    width: "8px",
+                                                    height: "8px",
+                                                    backgroundColor: previewColor,
+                                                }}
+                                            />
+                                            <span className="fw-semibold small">
+                                                {previewName || "Categoría"}
+                                            </span>
+                                        </div>
+                                        <div className="mt-2 fw-bold" style={{ color: '#222222', fontSize: '15px' }}>
+                                            Título del artículo de blog
+                                        </div>
+                                        <div className="small mt-1" style={{ color: '#222222', opacity: 0.85, fontSize: '12px' }}>
+                                            Descripción corta del artículo de blog...
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </Modal>

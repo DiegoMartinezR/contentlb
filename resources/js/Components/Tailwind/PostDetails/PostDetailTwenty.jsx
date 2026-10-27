@@ -179,7 +179,7 @@ export default function PostDetailTwenty({ item, data }) {
                             prose-img:rounded-none prose-img:border prose-img:border-white/10
                             prose-hr:border-white/10
                             prose-ul:text-white prose-li:text-white prose-li:font-paragraph prose-li:text-sm
-                            [&_img]:w-full"
+                            [&_img]:max-w-full [&_img]:h-auto"
                         dangerouslySetInnerHTML={{ __html: item.description }}
                         itemProp="articleBody"
                     />

@@ -90,7 +90,7 @@ const BannerSimpleLeftLarBis = ({ data = {} }) => {
                         {titleText && (
                             <h2
                                 style={{ fontFamily: "'Epilogue', sans-serif" }}
-                                className={`font-semibold text-white tracking-tight leading-[1.15] drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] text-[26px] sm:text-[34px] md:text-[40px] ${class_title}`}
+                                className={`font-semibold text-white tracking-tight leading-[1.15] drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] text-3xl sm:text-[32px] md:text-[36px] lg:text-6xl ${class_title}`}
                             >
                                 {titleText}
                             </h2>
@@ -102,7 +102,7 @@ const BannerSimpleLeftLarBis = ({ data = {} }) => {
                                 <a
                                     href={buttonLink || "#"}
                                     style={{ fontFamily: "'Epilogue', sans-serif" }}
-                                    className={`inline-flex items-center justify-center px-7 sm:px-8 py-2.5 sm:py-3 rounded-[12px] sm:rounded-[14px] bg-[#E8E8EA]/85 hover:bg-white text-neutral-900 font-medium text-[14px] sm:text-[15px] backdrop-blur-md shadow-md hover:shadow-lg transition-all duration-300 active:scale-95 border border-white/60 ${class_button}`}
+                                    className={`inline-flex items-center justify-center px-8 sm:px-9 py-2.5 sm:py-3 rounded-[12px] sm:rounded-[14px] bg-[#E8E8EA]/85 hover:bg-white text-neutral-900 text-base sm:text-xl font-semibold backdrop-blur-md shadow-md hover:shadow-lg transition-all duration-300 active:scale-95 border border-white/60 ${class_button}`}
                                 >
                                     {buttonText}
                                 </a>

@@ -1,1 +1,0 @@
-var s=Object.defineProperty,e=(e,t,i)=>((e,t,i)=>t in e?s(e,t,{enumerable:!0,configurable:!0,writable:!0,value:i}):e[t]=i)(e,"symbol"!=typeof t?t+"":t,i);import{B as t}from"./BasicRest-B9_Ur0_q.js";class i extends t{constructor(){super(...arguments),e(this,"path","job-applications"),e(this,"is_use_notify",!1),e(this,"hasFiles",!0)}}export{i as J};

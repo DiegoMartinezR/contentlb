@@ -439,9 +439,22 @@ class ItemController extends BasicController
                 if (is_array($videos)) {
                     foreach ($videos as $index => $video) {
                         if (isset($video['url']) && !empty($video['url'])) {
+                            $attachedItemId = $video['item_id'] ?? null;
+                            $attachedItem = null;
+                            if ($attachedItemId) {
+                                $attachedItem = \App\Models\Item::find($attachedItemId);
+                            }
+
                             $videoData[] = [
                                 'url' => $video['url'],
-                                'order' => $index + 1
+                                'order' => $index + 1,
+                                'item_id' => $attachedItemId,
+                                'item_name' => $attachedItem ? $attachedItem->name : ($video['item_name'] ?? null),
+                                'item_image' => $attachedItem ? $attachedItem->image : ($video['item_image'] ?? null),
+                                'item_price' => $attachedItem ? $attachedItem->price : ($video['item_price'] ?? null),
+                                'item_discount' => $attachedItem ? $attachedItem->discount : ($video['item_discount'] ?? null),
+                                'item_final_price' => $attachedItem ? $attachedItem->final_price : ($video['item_final_price'] ?? null),
+                                'item_slug' => $attachedItem ? $attachedItem->slug : ($video['item_slug'] ?? null),
                             ];
                         }
                     }

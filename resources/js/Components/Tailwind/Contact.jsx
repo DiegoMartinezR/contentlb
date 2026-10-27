@@ -12,6 +12,7 @@ const ContactWebQuirurgica = React.lazy(
 );
 const ContactRainstar = React.lazy(() => import("./Contact/ContactRainstar"));
 const ContactMiBalon = React.lazy(() => import("./Contact/ContactMiBalon"));
+const ContactLarbis = React.lazy(() => import("./Contact/ContactLarbis"));
 const ContactTwenty = React.lazy(() => import("./Contact/ContactTwenty"));
 const ContactRhino = React.lazy(() => import("./Contact/ContactRhino"));
 const FinalCtaRhino = React.lazy(() => import("./Contact/FinalCtaRhino"));
@@ -92,6 +93,14 @@ const Contact = ({
             case "ContactMibalon":
                 return (
                     <ContactMiBalon
+                        data={data}
+                        generals={generals}
+                    />
+                );
+            case "ContactLarbis":
+            case "ContactLarBis":
+                return (
+                    <ContactLarbis
                         data={data}
                         generals={generals}
                     />

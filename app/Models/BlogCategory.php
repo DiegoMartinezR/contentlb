@@ -20,6 +20,8 @@ class BlogCategory extends Model
         'description',
         'banner',
         'image',
+        'background_color',
+        'text_color',
         'featured',
         'visible',
         'status',

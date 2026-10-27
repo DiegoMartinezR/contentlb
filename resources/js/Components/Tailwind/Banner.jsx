@@ -53,6 +53,7 @@ const BannerHeaderRhino = lazy(() => import("./Banners/BannerHeaderRhino"));
 const BannerLarBis = lazy(() => import("./Banners/BannerLarBis"));
 const BannerSimpleLarBis = lazy(() => import("./Banners/BannerSimpleLarBis"));
 const BannerSimpleLeftLarBis = lazy(() => import("./Banners/BannerSimpleLeftLarBis"));
+const Bannerb2b = lazy(() => import("./Banners/Bannerb2b"));
 
 const Banner = ({ which, data, items, generals, cart, setCart }) => {
     const getBanner = () => {
@@ -132,6 +133,8 @@ const Banner = ({ which, data, items, generals, cart, setCart }) => {
                 return <BannerSimpleLarBis data={data} items={items} generals={generals} cart={cart} setCart={setCart} />;
             case "BannerSimpleLeftLarBis":
                 return <BannerSimpleLeftLarBis data={data} items={items} generals={generals} cart={cart} setCart={setCart} />;
+            case "Bannerb2b":
+                return <Bannerb2b data={data} items={items} generals={generals} />;
 
             default:
                 return (

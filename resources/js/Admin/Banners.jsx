@@ -49,6 +49,7 @@ const getDefaultPreviewData = () => ({
     type: "BannerSimple",
     background: "",
     image: "",
+    image_right: "",
     items: [],
 });
 
@@ -66,9 +67,176 @@ const buildPreviewData = (data = {}, system = {}) => {
         type: data?.type || system?.value || defaults.type,
         background: data?.background ?? defaults.background,
         image: data?.image ?? defaults.image,
+        image_right: data?.image_right ?? defaults.image_right,
         items: Array.isArray(data?.items) ? data.items : defaults.items,
     };
 };
+
+// Tipos de banners disponibles - basados en components.json
+const bannerTypes = [
+    {
+        id: "Bannerb2b",
+        name: "Banner B2B (3 Imágenes)",
+        icon: "mdi mdi-image-multiple",
+    },
+    {
+        id: "BannerHeaderRhino",
+        name: "Banner Cabecera / Hero Landing Rhino",
+        icon: "mdi mdi-page-layout-header",
+    },
+    {
+        id: "BannerNgs",
+        name: "Banner Destacado NGS Solutions",
+        icon: "mdi mdi-shield-check-outline",
+    },
+    {
+        id: "BannerFimesac",
+        name: "Banner Fimesac (Fondo Imagen)",
+        icon: "mdi mdi-image-area",
+    },
+    {
+        id: "BannerFimesacContact",
+        name: "Banner con Formulario de Contacto (BannerFimesacContact)",
+        icon: "mdi mdi-image-area",
+    },
+    {
+        id: "BannerSimple",
+        name: "Banner Simple",
+        icon: "mdi mdi-image-size-select-large",
+    },
+    {
+        id: "BannerSimpleLarBis",
+        name: "Banner Simple LarBis",
+        icon: "mdi mdi-image-size-select-large",
+    },
+    {
+        id: "BannerSimpleLeftLarBis",
+        name: "Banner Simple LarBis Izquierda (#EDECEF)",
+        icon: "mdi mdi-image-size-select-large",
+    },
+    {
+        id: "BannerLarBis",
+        name: "Banner LarBis (Texto e Imagen al costado)",
+        icon: "mdi mdi-view-split-vertical",
+    },
+    { id: "BannerAd", name: "Banner Ad", icon: "mdi mdi-google-ads" },
+    {
+        id: "BannerFullWidth",
+        name: "Banner Full Width",
+        icon: "mdi mdi-view-carousel",
+    },
+    {
+        id: "BannerIbergruas",
+        name: "Banner Ibergruas",
+        icon: "mdi mdi-image-size-select-large",
+    },
+    {
+        id: "BannerFlex",
+        name: "Banner Flex",
+        icon: "mdi mdi-view-split-vertical",
+    },
+    {
+        id: "BannerPublicitario",
+        name: "Banner Publicitario",
+        icon: "mdi mdi-bullhorn",
+    },
+    {
+        id: "BannerPublicitarioPaani",
+        name: "Banner Publicitario Paani",
+        icon: "mdi mdi-bullhorn-variant",
+    },
+    {
+        id: "BannerPostSuscriptionPaani",
+        name: "Banner Post Suscripción Paani",
+        icon: "mdi mdi-email-newsletter",
+    },
+    {
+        id: "BannerStatic",
+        name: "Banner Static",
+        icon: "mdi mdi-image-frame",
+    },
+    {
+        id: "BannerStaticSecond",
+        name: "Banner Static Second",
+        icon: "mdi mdi-image-multiple",
+    },
+    {
+        id: "BannerSimpleSF",
+        name: "Banner Simple SF",
+        icon: "mdi mdi-image-outline",
+    },
+    {
+        id: "BannerSimpleD2",
+        name: "Banner Simple D2",
+        icon: "mdi mdi-image",
+    },
+    {
+        id: "BannerBananaLab",
+        name: "Banner Banana Lab",
+        icon: "mdi mdi-fruit-grapes",
+    },
+    {
+        id: "BannerCTAMakita",
+        name: "Banner CTA Makita",
+        icon: "mdi mdi-call-to-action",
+    },
+    {
+        id: "BannerContactMakita",
+        name: "Banner Contact Makita",
+        icon: "mdi mdi-contact-mail",
+    },
+    { id: "BannerPidelo", name: "Banner Pidelo", icon: "mdi mdi-shopping" },
+    {
+        id: "BannerMultivet",
+        name: "Banner Multivet",
+        icon: "mdi mdi-medical-bag",
+    },
+    {
+        id: "BannerPublicitarioKatya",
+        name: "Banner Publicitario Katya",
+        icon: "mdi mdi-account-star",
+    },
+    {
+        id: "BannerBlogSectionKatya",
+        name: "Banner Blog Section Katya",
+        icon: "mdi mdi-post",
+    },
+    {
+        id: "BannerMobileApp",
+        name: "Banner Mobile App - FirstClass",
+        icon: "mdi mdi-cellphone-link",
+    },
+    {
+        id: "BannerAboutStats",
+        name: "About con Estadísticas - WebQuirurgica",
+        icon: "mdi mdi-chart-box",
+    },
+    {
+        id: "BannerAboutStatsPanelPro",
+        name: "About con Estadísticas - PanelPro",
+        icon: "mdi mdi-chart-box",
+    },
+    {
+        id: "BannerPremiumCampaign",
+        name: "Premium Campaign Rainstar",
+        icon: "mdi mdi-star-circle",
+    },
+    {
+        id: "BannerMiBalon",
+        name: "Banner Mi Balón",
+        icon: "mdi mdi-star-circle",
+    },
+    {
+        id: "BannerJustImageMicjc",
+        name: "Banner Solo Imagen (BannerJustImageMicjc)",
+        icon: "mdi mdi-image-area",
+    },
+    {
+        id: "BannerProductSwiperMiBalon",
+        name: "Banner + Carrusel Mi Balón",
+        icon: "mdi mdi-view-carousel",
+    },
+];
 
 const Banners = ({ pages, systems: systemsFromProps = [] }) => {
     const hasValue = (val) => {
@@ -88,6 +256,7 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
     const footerTextRef = useRef();
     const backgroundRef = useRef();
     const imageRef = useRef();
+    const imageRightRef = useRef();
     const buttonTextRef = useRef();
     const buttonLinkRef = useRef();
     const absoluteRef = useRef();
@@ -476,8 +645,22 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
 
             // Actualizar el estado de previsualización PRIMERO
             handlePreviewFieldChange("type", finalValue);
+
+            // En caso no se agregue un título en el nombre del banner, que tome el nombre del archivo del componente
+            if (nameRef.current) {
+                const currentName = nameRef.current.value.trim();
+                const isDefaultOrEmpty =
+                    !currentName ||
+                    bannerTypes.some(
+                        (t) => t.id === currentName || t.name === currentName
+                    );
+                if (isDefaultOrEmpty) {
+                    nameRef.current.value = finalValue;
+                    handlePreviewFieldChange("name", finalValue);
+                }
+            }
         },
-        [handlePreviewFieldChange],
+        [handlePreviewFieldChange, bannerTypes],
     );
 
     const handleAbsoluteChange = useCallback(
@@ -558,167 +741,6 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
         const instance = grid.dxDataGrid("instance");
         instance?.refresh();
     };
-
-    // Tipos de banners disponibles - basados en components.json
-    const bannerTypes = [
-        {
-            id: "BannerHeaderRhino",
-            name: "Banner Cabecera / Hero Landing Rhino",
-            icon: "mdi mdi-page-layout-header",
-        },
-        {
-            id: "BannerNgs",
-            name: "Banner Destacado NGS Solutions",
-            icon: "mdi mdi-shield-check-outline",
-        },
-        {
-            id: "BannerFimesac",
-            name: "Banner Fimesac (Fondo Imagen)",
-            icon: "mdi mdi-image-area",
-        },
-        {
-            id: "BannerFimesacContact",
-            name: "Banner con Formulario de Contacto (BannerFimesacContact)",
-            icon: "mdi mdi-image-area",
-        },
-        {
-            id: "BannerSimple",
-            name: "Banner Simple",
-            icon: "mdi mdi-image-size-select-large",
-        },
-        {
-            id: "BannerSimpleLarBis",
-            name: "Banner Simple LarBis",
-            icon: "mdi mdi-image-size-select-large",
-        },
-        {
-            id: "BannerSimpleLeftLarBis",
-            name: "Banner Simple LarBis Izquierda (#EDECEF)",
-            icon: "mdi mdi-image-size-select-large",
-        },
-        {
-            id: "BannerLarBis",
-            name: "Banner LarBis (Texto e Imagen al costado)",
-            icon: "mdi mdi-view-split-vertical",
-        },
-        { id: "BannerAd", name: "Banner Ad", icon: "mdi mdi-google-ads" },
-        {
-            id: "BannerFullWidth",
-            name: "Banner Full Width",
-            icon: "mdi mdi-view-carousel",
-        },
-        {
-            id: "BannerIbergruas",
-            name: "Banner Ibergruas",
-            icon: "mdi mdi-image-size-select-large",
-        },
-        {
-            id: "BannerFlex",
-            name: "Banner Flex",
-            icon: "mdi mdi-view-split-vertical",
-        },
-        {
-            id: "BannerPublicitario",
-            name: "Banner Publicitario",
-            icon: "mdi mdi-bullhorn",
-        },
-        {
-            id: "BannerPublicitarioPaani",
-            name: "Banner Publicitario Paani",
-            icon: "mdi mdi-bullhorn-variant",
-        },
-        {
-            id: "BannerPostSuscriptionPaani",
-            name: "Banner Post Suscripción Paani",
-            icon: "mdi mdi-email-newsletter",
-        },
-        {
-            id: "BannerStatic",
-            name: "Banner Static",
-            icon: "mdi mdi-image-frame",
-        },
-        {
-            id: "BannerStaticSecond",
-            name: "Banner Static Second",
-            icon: "mdi mdi-image-multiple",
-        },
-        {
-            id: "BannerSimpleSF",
-            name: "Banner Simple SF",
-            icon: "mdi mdi-image-outline",
-        },
-        {
-            id: "BannerSimpleD2",
-            name: "Banner Simple D2",
-            icon: "mdi mdi-image",
-        },
-        {
-            id: "BannerBananaLab",
-            name: "Banner Banana Lab",
-            icon: "mdi mdi-fruit-grapes",
-        },
-        {
-            id: "BannerCTAMakita",
-            name: "Banner CTA Makita",
-            icon: "mdi mdi-call-to-action",
-        },
-        {
-            id: "BannerContactMakita",
-            name: "Banner Contact Makita",
-            icon: "mdi mdi-contact-mail",
-        },
-        { id: "BannerPidelo", name: "Banner Pidelo", icon: "mdi mdi-shopping" },
-        {
-            id: "BannerMultivet",
-            name: "Banner Multivet",
-            icon: "mdi mdi-medical-bag",
-        },
-        {
-            id: "BannerPublicitarioKatya",
-            name: "Banner Publicitario Katya",
-            icon: "mdi mdi-account-star",
-        },
-        {
-            id: "BannerBlogSectionKatya",
-            name: "Banner Blog Section Katya",
-            icon: "mdi mdi-post",
-        },
-        {
-            id: "BannerMobileApp",
-            name: "Banner Mobile App - FirstClass",
-            icon: "mdi mdi-cellphone-link",
-        },
-        {
-            id: "BannerAboutStats",
-            name: "About con Estadísticas - WebQuirurgica",
-            icon: "mdi mdi-chart-box",
-        },
-        {
-            id: "BannerAboutStatsPanelPro",
-            name: "About con Estadísticas - PanelPro",
-            icon: "mdi mdi-chart-box",
-        },
-        {
-            id: "BannerPremiumCampaign",
-            name: "Premium Campaign Rainstar",
-            icon: "mdi mdi-star-circle",
-        },
-        {
-            id: "BannerMiBalon",
-            name: "Banner Mi Balón",
-            icon: "mdi mdi-star-circle",
-        },
-        {
-            id: "BannerJustImageMicjc",
-            name: "Banner Solo Imagen (BannerJustImageMicjc)",
-            icon: "mdi mdi-image-area",
-        },
-        {
-            id: "BannerProductSwiperMiBalon",
-            name: "Banner + Carrusel Mi Balón",
-            icon: "mdi mdi-view-carousel",
-        },
-    ];
 
     const normalizePageId = (value) =>
         value === undefined || value === null || value === "" ? null : value;
@@ -831,8 +853,16 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
         // Establecer el estado de previsualización PRIMERO
         resetPreviewData(previewSnapshot);
 
+        const fallbackName =
+            previewSnapshot.name ||
+            (!banner?.id ? (previewSnapshot.type || "BannerSimple") : "");
+
         if (idRef.current) idRef.current.value = banner?.id ?? "";
-        if (nameRef.current) nameRef.current.value = previewSnapshot.name;
+        if (nameRef.current) nameRef.current.value = fallbackName;
+        if (!previewSnapshot.name && fallbackName) {
+            previewSnapshot.name = fallbackName;
+            handlePreviewFieldChange("name", fallbackName);
+        }
         if (subtitleRef.current) subtitleRef.current.value = previewSnapshot.subtitle;
         if (footerTextRef.current)
             footerTextRef.current.value = previewSnapshot.footer_text;
@@ -862,6 +892,7 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
 
         const backgroundUrl = resolveSystemAsset(previewSnapshot.background);
         const imageUrl = resolveSystemAsset(previewSnapshot.image);
+        const imageRightUrl = resolveSystemAsset(previewSnapshot.image_right);
 
         if (backgroundRef.image) {
             backgroundRef.image.src = backgroundUrl || "";
@@ -871,10 +902,15 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
             imageRef.image.src = imageUrl || "";
         }
         if (imageRef.current) imageRef.current.value = null;
+        if (imageRightRef.image) {
+            imageRightRef.image.src = imageRightUrl || "";
+        }
+        if (imageRightRef.current) imageRightRef.current.value = null;
 
         // Reset delete flags using the same pattern as Categories.jsx
         if (backgroundRef.resetDeleteFlag) backgroundRef.resetDeleteFlag();
         if (imageRef.resetDeleteFlag) imageRef.resetDeleteFlag();
+        if (imageRightRef.resetDeleteFlag) imageRightRef.resetDeleteFlag();
 
         if (absoluteRef.current) {
             absoluteRef.current.checked =
@@ -926,9 +962,9 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
                     return;
                 }
                 if (hasValue(initialSnapshot.name) && nameRef.current && !nameRef.current.value.trim()) {
-                    Swal.fire("Error de validación", "El campo Título Principal es requerido.", "error");
-                    setIsSaving(false);
-                    return;
+                    const fallbackName = previewData.type || "BannerSimple";
+                    nameRef.current.value = fallbackName;
+                    handlePreviewFieldChange("name", fallbackName);
                 }
                 if (hasValue(initialSnapshot.description)) {
                     if (isMultiDescription) {
@@ -985,9 +1021,12 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
             // CRÍTICO: Usar el estado previewData.type en lugar de leer del select
             // Esto garantiza que el valor guardado sea el que está en el estado actualizado
             const bannerType = previewData.type || "BannerSimple";
+            const enteredName =
+                (nameRef.current ? nameRef.current.value : previewData.name || "").trim();
+            const finalBannerName = enteredName || bannerType;
 
             const systemData = {
-                name: `Banner - ${nameRef.current ? nameRef.current.value : (previewData.name || "")}`,
+                name: `Banner - ${finalBannerName}`,
                 subtitle: subtitleRef.current ? subtitleRef.current.value : (previewData.subtitle || ""),
                 component: "banner",
                 value: bannerType,
@@ -1010,7 +1049,7 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
                     {}
                     : {}),
                 // Sobrescribir solo los campos que están en el formulario
-                name: nameRef.current ? nameRef.current.value : (previewData.name || ""),
+                name: finalBannerName,
                 subtitle: subtitleRef.current ? subtitleRef.current.value : (previewData.subtitle || ""),
                 description: isMultiDescription
                     ? descriptionList.filter((x) => x && x.trim())
@@ -1044,6 +1083,10 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
             if (image) {
                 formData.append("image", image);
             }
+            const imageRight = imageRightRef.current ? imageRightRef.current.files[0] : null;
+            if (imageRight) {
+                formData.append("image_right", imageRight);
+            }
 
             if (backgroundRef.getDeleteFlag && backgroundRef.getDeleteFlag()) {
                 formData.append("background_delete", "DELETE");
@@ -1051,12 +1094,16 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
             if (imageRef.getDeleteFlag && imageRef.getDeleteFlag()) {
                 formData.append("image_delete", "DELETE");
             }
+            if (imageRightRef.getDeleteFlag && imageRightRef.getDeleteFlag()) {
+                formData.append("image_right_delete", "DELETE");
+            }
 
             const bannerResult = await bannersRest.save(formData);
             if (!bannerResult) return;
 
             if (backgroundRef.resetDeleteFlag) backgroundRef.resetDeleteFlag();
             if (imageRef.resetDeleteFlag) imageRef.resetDeleteFlag();
+            if (imageRightRef.resetDeleteFlag) imageRightRef.resetDeleteFlag();
 
             let finalSystem = {
                 ...systemResult,
@@ -1257,7 +1304,9 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
 
     const showImagesTab = hasRole("Root") ||
         hasValue(initialSnapshot.image) ||
-        hasValue(initialSnapshot.background);
+        hasValue(initialSnapshot.background) ||
+        hasValue(initialSnapshot.image_right) ||
+        previewData.type === "Bannerb2b";
 
     const defaultActiveTab = hasRole("Root")
         ? "general"
@@ -1695,7 +1744,13 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
                                         eRef={nameRef}
                                         label="Titulo Principal"
                                         rows={2}
-                                        required={!hasRole("Root") && hasValue(initialSnapshot.name)}
+                                        onBlur={(e) => {
+                                            if (!e.target.value.trim()) {
+                                                const fallback = previewData.type || "BannerSimple";
+                                                e.target.value = fallback;
+                                                handlePreviewFieldChange("name", fallback);
+                                            }
+                                        }}
                                         onChange={(event) =>
                                             handlePreviewFieldChange(
                                                 "name",
@@ -1913,26 +1968,40 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
                                 aria-labelledby="images-tab"
                             >
                                 {Fillable.has("banners", "image") && (
-                                    <div className={hasRole("Root") || hasValue(initialSnapshot.image) ? "" : "d-none"}>
+                                    <div className={hasRole("Root") || hasValue(initialSnapshot.image) || previewData.type === "Bannerb2b" ? "" : "d-none"}>
                                         <ImageFormGroup
                                             eRef={imageRef}
-                                            label="Imagen (Frontal / Principal)"
+                                            label={previewData.type === "Bannerb2b" ? "Imagen izquierda superior" : "Imagen (Frontal / Principal)"}
                                             col="col-12"
-                                            aspectRatio={4 / 3} // Aspect ratio aproximado, ajustable
+                                            aspectRatio={previewData.type === "Bannerb2b" ? 16 / 10 : 4 / 3} // Aspect ratio aproximado, ajustable
                                             onChange={handleImageChange("image")}
                                             deleteable
                                         />
                                     </div>
                                 )}
                                 {Fillable.has("banners", "background") && (
-                                    <div className={hasRole("Root") || hasValue(initialSnapshot.background) ? "" : "d-none"}>
+                                    <div className={hasRole("Root") || hasValue(initialSnapshot.background) || previewData.type === "Bannerb2b" ? "" : "d-none"}>
                                         <ImageFormGroup
                                             eRef={backgroundRef}
-                                            label="Fondo (Background)"
+                                            label={previewData.type === "Bannerb2b" ? "Imagen Izquierda inferior" : "Fondo (Background)"}
                                             col="col-12"
-                                            aspectRatio={16 / 9}
+                                            aspectRatio={previewData.type === "Bannerb2b" ? 16 / 10 : 16 / 9}
                                             onChange={handleImageChange(
                                                 "background",
+                                            )}
+                                            deleteable
+                                        />
+                                    </div>
+                                )}
+                                {previewData.type === "Bannerb2b" && (
+                                    <div className="col-12">
+                                        <ImageFormGroup
+                                            eRef={imageRightRef}
+                                            label="Imagen derecha"
+                                            col="col-12"
+                                            aspectRatio={4 / 5}
+                                            onChange={handleImageChange(
+                                                "image_right",
                                             )}
                                             deleteable
                                         />

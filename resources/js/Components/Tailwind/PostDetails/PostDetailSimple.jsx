@@ -14,9 +14,30 @@ function formatDate(dateString) {
     });
 }
 
+// Helper para convertir hex a rgba con opacidad
+const hexToRgba = (hex, opacity = 1) => {
+    if (!hex) return `rgba(164, 125, 68, ${opacity})`;
+    let c = String(hex).replace("#", "").trim();
+    if (c.length === 3) {
+        c = c.split("").map((x) => x + x).join("");
+    }
+    const num = parseInt(c, 16);
+    if (isNaN(num)) return `rgba(164, 125, 68, ${opacity})`;
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+};
+
+// Helper para generar el color de fondo del badge a partir del color de la categoría (sin degradado)
+const getCategoryBadgeBg = (color) => {
+    return hexToRgba(color, 0.16);
+};
+
 export default function PostDetailSimple({ item, data }) {
     const [copied, setCopied] = useState(false);
     const shareUrl = window.location.href;
+    const catColor = item?.category?.text_color || "#A47D44";
 
     const handleShare = (platform) => {
         let url = "";
@@ -45,9 +66,9 @@ export default function PostDetailSimple({ item, data }) {
     return (
         <article
             id={data?.element_id || null}
-            className="min-h-screen bg-white font-title"
+            className="min-h-screen bg-white font-title pt-28 sm:pt-36 md:pt-40 lg:pt-44 pb-14 sm:pb-16 md:pb-20"
         >
-            <div className="px-[5%] 2xl:max-w-6xl mx-auto py-8 flex flex-col justify-center">
+            <div className="px-[5%] 2xl:max-w-6xl mx-auto flex flex-col justify-center">
                 {/* Metadata */}
                 <div className="flex customtext-neutral-light items-center gap-2 text-base mb-4 customtext-primary font-semibold 2xl:text-lg max-w-xl mx-auto">
                     <span className="">{item?.category?.name}</span>
@@ -62,17 +83,29 @@ export default function PostDetailSimple({ item, data }) {
                     {item?.name}
                 </h1>
 
-                {/* Tags (badges) */}
+                {/* Tags (badges con el mismo estilo de categoría de las cards de post) */}
                 {Array.isArray(item?.tags) && item.tags.length > 0 && (
                     <div className="flex flex-wrap justify-center gap-2 mb-6">
-                        {item.tags.map((tag, idx) => (
-                            <span
-                                key={idx}
-                                className="inline-block bg-primary/10 text-primary px-3 py-1 rounded-full text-xs font-semibold"
-                            >
-                                #{tag.name}
-                            </span>
-                        ))}
+                        {item.tags.map((tag, idx) => {
+                            const tagColor = tag?.text_color || catColor;
+                            const tagName = tag?.name ? (tag.name.startsWith("#") ? tag.name : `#${tag.name}`) : "";
+                            return (
+                                <span
+                                    key={tag.id || idx}
+                                    style={{
+                                        backgroundColor: getCategoryBadgeBg(tagColor),
+                                        color: tagColor,
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold shadow-xs"
+                                >
+                                    <span
+                                        style={{ backgroundColor: tagColor }}
+                                        className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0"
+                                    />
+                                    <span>{tagName}</span>
+                                </span>
+                            );
+                        })}
                     </div>
                 )}
 

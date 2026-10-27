@@ -15,6 +15,8 @@ use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\BlogCategoryController as AdminBlogCategoryController;
 use App\Http\Controllers\Admin\CollectionController as AdminCollectionController;
 use App\Http\Controllers\Admin\PostController as AdminPostController;
+use App\Http\Controllers\Admin\B2bProductController as AdminB2bProductController;
+use App\Http\Controllers\Admin\B2bBannerController as AdminB2bBannerController;
 use App\Http\Controllers\Admin\InnovationController as AdminInnovationController;
 use App\Http\Controllers\Admin\ServiceController as AdminServiceController;
 use App\Http\Controllers\Admin\ProjectController as AdminProjectController;
@@ -69,6 +71,7 @@ use App\Http\Controllers\Admin\JobApplicationController as AdminJobApplicationCo
 use App\Http\Controllers\Admin\PackagingController as AdminPackagingController;
 use App\Http\Controllers\Admin\RoleHasMenuController;
 use App\Http\Controllers\Admin\RelatedGroupController as AdminRelatedGroupController;
+use App\Http\Controllers\Admin\CommentController as AdminCommentController;
 // Public 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\RepositoryController;
@@ -144,6 +147,7 @@ Route::middleware(['can:Admin', 'auth'])->prefix('admin')->group(function () {
 
     Route::get('/combos', [AdminComboController::class, 'reactView'])->name('Admin/Combos.jsx');
     Route::get('/related-groups', [AdminRelatedGroupController::class, 'reactView'])->name('Admin/RelatedGroups.jsx');
+    Route::get('/comments', [AdminCommentController::class, 'reactView'])->name('Admin/Comments.jsx');
 
     Route::get('/categories', [AdminCategoryController::class, 'reactView'])->name('Admin/Categories.jsx');
     Route::get('/blog-categories', [AdminBlogCategoryController::class, 'reactView'])->name('Admin/BlogCategories.jsx');
@@ -166,6 +170,8 @@ Route::middleware(['can:Admin', 'auth'])->prefix('admin')->group(function () {
     Route::get('/subscriptions', [AdminSubscriptionController::class, 'reactView'])->name('Admin/Subscriptions.jsx');
 
     Route::get('/posts', [AdminPostController::class, 'reactView'])->name('Admin/Posts.jsx');
+    Route::get('/b2b-products', [AdminB2bProductController::class, 'reactView'])->name('Admin/B2bProducts.jsx');
+    Route::get('/b2b-banners', [AdminB2bBannerController::class, 'reactView'])->name('Admin/B2bBanners.jsx');
     Route::get('/innovations', [AdminInnovationController::class, 'reactView'])->name('Admin/Innovations.jsx');
     Route::get('/services', [AdminServiceController::class, 'reactView'])->name('Admin/Services.jsx');
     Route::get('/projects', [AdminProjectController::class, 'reactView'])->name('Admin/Projects.jsx');

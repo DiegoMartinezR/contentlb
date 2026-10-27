@@ -393,12 +393,29 @@ const Product = ({
             case "ProductDetailReview":
             case "ProductReview":
             case "ProductReviews":
+                const currentProductItem =
+                    filteredData?.Item ||
+                    filteredData?.item ||
+                    Object.values(filteredData || {}).find(
+                        (x) =>
+                            x &&
+                            typeof x === "object" &&
+                            !Array.isArray(x) &&
+                            (x.id || x.slug),
+                    ) ||
+                    items?.[0] ||
+                    null;
+
                 return (
                     <ProductDetailReview
                         data={data}
                         items={items}
+                        item={currentProductItem}
+                        product={currentProductItem}
+                        filteredData={filteredData}
                         cart={cart}
                         setCart={setCart}
+                        generals={generals}
                         onClickTracking={handleClickTracking}
                     />
                 );

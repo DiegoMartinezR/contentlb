@@ -100,8 +100,27 @@ const CardProductSearchLarBis = ({ product = {}, cart = [], setCart }) => {
                         }
                     });
                     const uniqueList = Array.from(uniqueMap.values());
-                    const withColor = uniqueList.filter((item) => item.color && item.color.trim() !== "");
-                    setVariantsList(withColor.length > 0 ? withColor : uniqueList);
+                    const withColor = uniqueList.filter(
+                        (item) => item.color && String(item.color).trim() !== ""
+                    );
+
+                    // Deduplicar variantes por color
+                    const seenColors = new Set();
+                    const distinctColorVariants = [];
+                    withColor.forEach((item) => {
+                        const colKey = String(item.color).trim().toLowerCase();
+                        if (!seenColors.has(colKey)) {
+                            seenColors.add(colKey);
+                            distinctColorVariants.push(item);
+                        }
+                    });
+
+                    const listToUse = distinctColorVariants.length > 0 ? distinctColorVariants : uniqueList;
+                    setVariantsList(listToUse);
+
+                    if ((!product.color || String(product.color).trim() === "") && distinctColorVariants.length > 0) {
+                        setActiveVariant(distinctColorVariants[0]);
+                    }
                 }
             } catch (err) {
                 console.error("Error loading agrupador variants:", err);
@@ -159,8 +178,30 @@ const CardProductSearchLarBis = ({ product = {}, cart = [], setCart }) => {
         if (typeof setCart === "function") {
             const newCart = Array.isArray(cart) ? structuredClone(cart) : [];
             const index = newCart.findIndex((x) => x.id === itemToAdd.id);
+
+            const itemPrice = Number(itemToAdd.price) || 0;
+            const itemDiscount = Number(itemToAdd.discount) || 0;
+            const itemFinalPrice =
+                Number(itemToAdd.final_price) ||
+                (itemDiscount > 0 && itemDiscount < itemPrice ? itemDiscount : itemPrice);
+
+            const itemImage =
+                itemToAdd.image ||
+                itemToAdd.images?.[0]?.url ||
+                product.image ||
+                product.images?.[0]?.url ||
+                "";
+
+            const payload = {
+                ...itemToAdd,
+                price: itemPrice,
+                discount: itemDiscount,
+                final_price: itemFinalPrice,
+                image: itemImage,
+            };
+
             if (index === -1) {
-                newCart.push({ ...itemToAdd, quantity: 1 });
+                newCart.push({ ...payload, quantity: 1 });
             } else {
                 newCart[index].quantity = Number(newCart[index].quantity || 1) + 1;
             }
@@ -169,11 +210,12 @@ const CardProductSearchLarBis = ({ product = {}, cart = [], setCart }) => {
             setIsAdded(true);
             setTimeout(() => setIsAdded(false), 2000);
 
+            const variantLabel = itemToAdd.color ? ` (${itemToAdd.color})` : "";
             if (typeof Swal !== "undefined") {
                 Swal.fire({
                     icon: "success",
                     title: "Producto agregado",
-                    text: `Se agregó "${itemToAdd.name}" al carrito`,
+                    text: `Se agregó "${itemToAdd.name}"${variantLabel} al carrito`,
                     toast: true,
                     position: "top-end",
                     showConfirmButton: false,
@@ -189,14 +231,21 @@ const CardProductSearchLarBis = ({ product = {}, cart = [], setCart }) => {
     const currentItem = activeVariant || product;
     const priceNum = Number(currentItem.price) || 0;
     const discountNum = Number(currentItem.discount) || 0;
-    const finalPriceNum = Number(currentItem.final_price) || (discountNum > 0 && discountNum < priceNum ? discountNum : priceNum);
+    const finalPriceNum =
+        Number(currentItem.final_price) ||
+        (discountNum > 0 && discountNum < priceNum ? discountNum : priceNum);
     const hasDiscount = discountNum > 0 && discountNum < priceNum;
 
     // Image URL resolution
-    const imageSrc = currentItem.image
-        ? currentItem.image.startsWith("http") || currentItem.image.startsWith("/")
-            ? currentItem.image
-            : `/storage/images/item/${currentItem.image}`
+    const rawImg =
+        currentItem.image ||
+        currentItem.images?.[0]?.url ||
+        product.image ||
+        product.images?.[0]?.url;
+    const imageSrc = rawImg
+        ? rawImg.startsWith("http") || rawImg.startsWith("/") || rawImg.startsWith("data:")
+            ? rawImg
+            : `/storage/images/item/${rawImg}`
         : "/assets/img/noimage/no_img.jpg";
 
     // Multi-badges resolution
@@ -310,10 +359,15 @@ const CardProductSearchLarBis = ({ product = {}, cart = [], setCart }) => {
 
                     {/* Color Swatches */}
                     <div className="h-6 min-h-[24px] flex items-center pt-0.5">
-                        {variantsList && variantsList.length > 1 ? (
+                        {variantsList && (variantsList.length > 1 || (product.agrupador && variantsList.length > 0)) ? (
                             <div className="flex items-center gap-1.5 flex-wrap">
                                 {variantsList.map((variant) => {
-                                    const isSelected = (activeVariant?.id || product.id) === variant.id;
+                                    const isSelected =
+                                        (activeVariant?.id || product.id) === variant.id ||
+                                        (activeVariant?.color &&
+                                            variant.color &&
+                                            String(activeVariant.color).trim().toLowerCase() ===
+                                                String(variant.color).trim().toLowerCase());
                                     const hex = getColorHex(variant.color);
                                     const isWhite = hex.toLowerCase() === "#ffffff" || hex.toLowerCase() === "#fff";
 
@@ -323,9 +377,10 @@ const CardProductSearchLarBis = ({ product = {}, cart = [], setCart }) => {
                                             type="button"
                                             onClick={(e) => handleSelectColor(e, variant)}
                                             title={variant.color || "Color"}
+                                            aria-label={`Seleccionar color ${variant.color || ""}`}
                                             className={`relative w-3.5 h-3.5 rounded-full transition-all duration-200 cursor-pointer ${isSelected
-                                                ? "ring-2 ring-offset-1 ring-neutral-800 scale-110"
-                                                : "hover:scale-110 opacity-90 hover:opacity-100"
+                                                ? "ring-2 ring-offset-1 ring-neutral-900 scale-110 shadow-xs"
+                                                : "hover:scale-110 opacity-85 hover:opacity-100"
                                                 } ${isWhite ? "border border-neutral-300" : ""}`}
                                             style={{ backgroundColor: hex }}
                                         />

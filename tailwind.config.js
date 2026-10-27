@@ -233,6 +233,9 @@ export default {
     safelist: generateSafelist(),
     theme: {
         extend: {
+            screens: {
+                '3xl': '1600px',
+            },
             fontFamily: {
                 'arial': ['"Arial"', 'Gadget', 'sans-serif'],
             },

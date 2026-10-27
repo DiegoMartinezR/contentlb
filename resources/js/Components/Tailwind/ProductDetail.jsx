@@ -66,6 +66,9 @@ const ProductDetailNgs = React.lazy(
 const ProductDetailLarbis = React.lazy(
     () => import("./ProductDetails/ProductDetailLarbis"),
 );
+const ProductDetailReview = React.lazy(
+    () => import("./Products/ProductDetailReview"),
+);
 const ProductDetail = ({
     which,
     item,
@@ -344,6 +347,19 @@ const ProductDetail = ({
                         favorites={favorites}
                         setFavorites={setFavorites}
                         onViewUpdate={handleViewUpdate}
+                    />
+                );
+            case "ProductDetailReview":
+            case "ProductReview":
+            case "ProductReviews":
+                return (
+                    <ProductDetailReview
+                        item={item}
+                        product={item}
+                        data={data}
+                        cart={cart}
+                        setCart={setCart}
+                        generals={generals}
                     />
                 );
             default:

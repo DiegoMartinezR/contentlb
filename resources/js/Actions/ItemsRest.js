@@ -248,11 +248,11 @@ class ItemsRest extends BasicRest {
 
     getVariantsByAgrupador = async (agrupador) => {
         try {
-            const { status, result } = await Fetch(
-                `/api/${this.path}/variants/${encodeURIComponent(agrupador)}`
-            );
-            if (!status) return [];
-            return Array.isArray(result) ? result : (result?.data ?? []);
+            if (!agrupador) return [];
+            const res = await fetch(`/api/${this.path}/variants/${encodeURIComponent(agrupador)}`);
+            if (!res.ok) return [];
+            const data = await res.json();
+            return Array.isArray(data) ? data : (data?.data ?? []);
         } catch (error) {
             console.error('Error fetching variants by agrupador:', error);
             return [];

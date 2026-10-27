@@ -1,1 +1,0 @@
-import"./vendor-react-KJ4QV0zo.js";import"./AdModal-CoZpJysa.js";import"./CartKuchara-Cl__dbMK.js";import"./RightBar-AqdcodyB.js";import"./CardProductKatya-CI1jvCs3.js";import"./Footer-Oy0fmA0h.js";import"./index-Bx5UHif0.js";import"./vendor-swiper-Sc3ECs8y.js";import"./___vite-browser-external_commonjs-proxy-BFTEnraO.js";

@@ -26,8 +26,8 @@
           { "id": "product-amenities", "label": "Cualidades", "href": "/admin/amenities", "icon": "mdi mdi-star-circle" },
           {"label":"Atributos","href":"/admin/attributes","icon":"mdi mdi-format-list-bulleted-type" },
           { "label": "Aplicaciones", "href": "/admin/applications", "icon": "mdi mdi-apps" },
-          { "label": "Grupos Relacionados", "href": "/admin/related-groups", "icon": "mdi mdi-link-variant" }
-        
+          { "label": "Grupos Relacionados", "href": "/admin/related-groups", "icon": "mdi mdi-link-variant" },
+          { "label": "Comentarios", "href": "/admin/comments", "icon": "mdi mdi-comment-text-multiple-outline" }
         ]
       },
       {
@@ -59,6 +59,14 @@
           { "label": "Posts", "href": "/admin/posts", "icon": "mdi mdi-post" },
           { "label": "Tags Posts", "href": "/admin/post-tags", "icon": "mdi mdi-label-multiple" },
           { "label": "Categorías", "href": "/admin/blog-categories", "icon": "mdi mdi-shape-outline" }
+        ]
+      },
+      {
+        "label": "Productos B2B",
+        "icon": "mdi mdi-cube-send",
+        "children": [
+          { "label": "Productos B2B", "href": "/admin/b2b-products", "icon": "mdi mdi-cube-outline" },
+          { "label": "Banners con Productos", "href": "/admin/b2b-banners", "icon": "mdi mdi-image-multiple-outline" }
         ]
       },
       { "label": "Innovaciones", "href": "/admin/innovations", "icon": "mdi mdi-lightbulb-on" },

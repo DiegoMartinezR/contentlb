@@ -21,7 +21,7 @@ const BlogArticle = ({ previousArticle, article, nextArticle }) => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.5 }}
-      className="p-[5%] bg-white mt-16"
+      className="px-[5%] pt-28 sm:pt-36 md:pt-40 lg:pt-44 pb-14 sm:pb-16 md:pb-20 bg-white"
     >
       <div className="max-w-4xl mx-auto">
         <motion.div
@@ -57,8 +57,49 @@ const BlogArticle = ({ previousArticle, article, nextArticle }) => {
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.6 }}
-          className="prose max-w-none ql-editor"
+          className="prose max-w-none ql-editor clearfix article-content"
         >
+          <style>{`
+            .article-content p[style*="text-align: center"],
+            .article-content p[style*="text-align:center"],
+            .article-content div[style*="text-align: center"],
+            .article-content div[style*="text-align:center"] {
+              text-align: center !important;
+            }
+            .article-content p[style*="text-align: center"] img,
+            .article-content p[style*="text-align:center"] img,
+            .article-content div[style*="text-align: center"] img,
+            .article-content div[style*="text-align:center"] img,
+            .article-content figure[style*="text-align: center"] img,
+            .article-content figure[style*="text-align:center"] img,
+            .article-content img[style*="margin-left: auto"],
+            .article-content img[style*="margin-right: auto"],
+            .article-content img[style*="margin: auto"],
+            .article-content img[style*="margin:auto"] {
+              display: block !important;
+              margin-left: auto !important;
+              margin-right: auto !important;
+              float: none !important;
+            }
+            .article-content img[style*="float: left"],
+            .article-content img[style*="float:left"],
+            .article-content img[align="left"] {
+              float: left !important;
+              margin-right: 1.5rem !important;
+              margin-bottom: 1rem !important;
+              margin-top: 0.5rem !important;
+              display: inline-block !important;
+            }
+            .article-content img[style*="float: right"],
+            .article-content img[style*="float:right"],
+            .article-content img[align="right"] {
+              float: right !important;
+              margin-left: 1.5rem !important;
+              margin-bottom: 1rem !important;
+              margin-top: 0.5rem !important;
+              display: inline-block !important;
+            }
+          `}</style>
           <HtmlContent html={article.description} />
         </motion.div>
 

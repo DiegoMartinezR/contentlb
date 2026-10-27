@@ -190,7 +190,7 @@ const CatalogoFiltrosLarBis = ({
         currentPage: 1,
         totalPages: 1,
         totalItems: 0,
-        itemsPerPage: 24,
+        itemsPerPage: Number(data?.items_per_page || data?.limit) || 9,
     });
 
     // Selected filter values
@@ -225,12 +225,24 @@ const CatalogoFiltrosLarBis = ({
             attribute_values: {}, // { [attrId]: [value, ...] }
             name: GET.search || null,
             sort: initialSort,
+            is_master: data?.is_master !== false ? 1 : 0,
         };
     });
 
     // ── Transform Filters ─────────────────────────────────────────────────────
     const transformFilters = useCallback((filters) => {
         const conditions = [];
+
+        // Filtrar para mostrar únicamente el producto Master o productos sin variantes
+        if (filters.is_master) {
+            conditions.push([
+                ["is_master", "=", 1],
+                "or",
+                ["agrupador", "=", null],
+                "or",
+                ["agrupador", "=", ""],
+            ]);
+        }
 
         if (filters.brand_id?.length > 0) {
             const brandConds = filters.brand_id.map((id) => ["brand.id", "=", id]);
@@ -290,7 +302,7 @@ const CatalogoFiltrosLarBis = ({
 
             try {
                 const filter = transformFilters(selectedFilters);
-                const itemsPerPage = 24;
+                const itemsPerPage = Number(data?.items_per_page || data?.limit) || 9;
 
                 const response = await itemsRest.paginate({
                     filter,
@@ -342,8 +354,26 @@ const CatalogoFiltrosLarBis = ({
                 setIsFiltering(false);
             }
         },
-        [selectedFilters, transformFilters]
+        [selectedFilters, transformFilters, data?.items_per_page, data?.limit]
     );
+
+    // ── Handle Page Change ────────────────────────────────────────────────────
+    const handlePageChange = (newPage) => {
+        if (newPage === pagination.currentPage || newPage < 1 || newPage > pagination.totalPages) {
+            return;
+        }
+        fetchProducts(newPage, false);
+        const catalogContainer = document.getElementById(data?.element_id || "catalogoFiltrosLarBis");
+        if (catalogContainer) {
+            const headerOffset = 100;
+            const elementPosition = catalogContainer.getBoundingClientRect().top;
+            const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
+            window.scrollTo({
+                top: offsetPosition,
+                behavior: "smooth",
+            });
+        }
+    };
 
     // Convert GET slugs to IDs
     const convertSlugsToIds = useCallback(async () => {
@@ -492,14 +522,6 @@ const CatalogoFiltrosLarBis = ({
         return null;
     })();
 
-    // Pagination page calculation
-    const handlePageChange = (page) => {
-        if (page >= 1 && page <= pagination.totalPages && page !== pagination.currentPage) {
-            window.scrollTo({ top: 0, behavior: "smooth" });
-            fetchProducts(page, false);
-        }
-    };
-
     // ── Sidebar Filter Panel ──────────────────────────────────────────────────
     const FilterPanel = () => {
         const filterableAttributes = attributes.filter(
@@ -634,7 +656,7 @@ const CatalogoFiltrosLarBis = ({
             className="min-h-screen bg-white text-neutral-dark pt-16 lg:pt-20"
         >
             {/* Breadcrumb Navigation matching mockup */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
+            <div className="max-w-[2000px] mx-auto px-[3%] pb-6">
                 <nav className="flex items-center gap-1.5 text-sm font-medium text-neutral-light" aria-label="Breadcrumb">
                     <a href="/tienda" className="hover:text-nuetral-dark transition-colors">Tienda</a>
                     {currentCategory && (
@@ -659,7 +681,7 @@ const CatalogoFiltrosLarBis = ({
             </div>
 
             {/* Hero Banner Container */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8">
+            <div className="max-w-[2000px] mx-auto px-[3%] mb-8">
                 <div className="relative w-full rounded-3xl overflow-hidden shadow-lg bg-primary min-h-[260px] md:min-h-[340px] lg:min-h-[350px] flex items-center p-6 sm:p-8 md:p-12">
                     {/* Background image or subtle pattern */}
                     {bannerImgUrl ? (
@@ -694,8 +716,8 @@ const CatalogoFiltrosLarBis = ({
             </div>
 
             {/* Main Layout Content */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
-                <div className="grid grid-cols-12 gap-8">
+            <div className="max-w-[2000px] mx-auto px-[3%] pb-16">
+                <div className="grid grid-cols-12 gap-16">
 
                     {/* ── Desktop Left Sidebar (Filtros) ───────────────────────── */}
                     <aside className="hidden lg:block col-span-3">
@@ -708,7 +730,7 @@ const CatalogoFiltrosLarBis = ({
                     <div className="col-span-12 lg:col-span-9 min-w-0">
 
                         {/* Top Toolbar: Sort options & Mobile filter button */}
-                        <div className="flex items-center justify-between lg:justify-end mb-6 pb-3 border-b border-gray-100">
+                        <div className="flex items-center justify-between lg:justify-end mb-6 pb-3">
                             {/* Mobile filter button */}
                             <div className="flex items-center lg:hidden">
                                 <button
@@ -788,33 +810,61 @@ const CatalogoFiltrosLarBis = ({
                             )}
                         </div>
 
-                        {/* Pagination Bar matching mockup: 1 2 > */}
+                        {/* Pagination Bar redondeada estilo Blog LarBis */}
                         {pagination.totalPages > 1 && (
-                            <div className="flex items-center justify-center gap-2 mt-12">
-                                {Array.from({ length: pagination.totalPages }).map((_, i) => {
-                                    const pageNum = i + 1;
-                                    const isActive = pageNum === pagination.currentPage;
-                                    return (
-                                        <button
-                                            key={pageNum}
-                                            onClick={() => handlePageChange(pageNum)}
-                                            className={`w-8 h-8 rounded-lg text-xs font-semibold transition-all ${isActive
-                                                ? "border border-gray-300 bg-white text-neutral-dark shadow-sm"
-                                                : "text-neutral-light hover:text-nuetral-dark"
-                                                }`}
-                                        >
-                                            {pageNum}
-                                        </button>
-                                    );
-                                })}
-                                {pagination.currentPage < pagination.totalPages && (
-                                    <button
-                                        onClick={() => handlePageChange(pagination.currentPage + 1)}
-                                        className="w-8 h-8 rounded-lg text-xs font-semibold text-neutral-light hover:text-nuetral-dark flex items-center justify-center"
-                                    >
-                                        <ChevronRight className="w-4 h-4" />
-                                    </button>
-                                )}
+                            <div className="flex justify-center items-center gap-2 sm:gap-3 pt-12 pb-4">
+                                <button
+                                    onClick={() => handlePageChange(pagination.currentPage - 1)}
+                                    disabled={pagination.currentPage === 1}
+                                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:border-gray-400 hover:text-black transition-colors cursor-pointer bg-white"
+                                    aria-label="Página anterior"
+                                >
+                                    <ChevronLeft size={18} />
+                                </button>
+
+                                <div className="flex items-center gap-1.5 sm:gap-2">
+                                    {[...Array(pagination.totalPages)].map((_, index) => {
+                                        const pageNumber = index + 1;
+                                        if (
+                                            pageNumber === 1 ||
+                                            pageNumber === pagination.totalPages ||
+                                            (pageNumber >= pagination.currentPage - 1 && pageNumber <= pagination.currentPage + 1)
+                                        ) {
+                                            return (
+                                                <button
+                                                    key={pageNumber}
+                                                    onClick={() => handlePageChange(pageNumber)}
+                                                    className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full text-sm font-semibold transition-all cursor-pointer ${
+                                                        pagination.currentPage === pageNumber
+                                                            ? "bg-[#222222] text-white shadow-xs"
+                                                            : "border border-gray-200 text-gray-700 hover:border-gray-400 hover:text-black bg-white"
+                                                    }`}
+                                                >
+                                                    {pageNumber}
+                                                </button>
+                                            );
+                                        } else if (
+                                            pageNumber === pagination.currentPage - 2 ||
+                                            pageNumber === pagination.currentPage + 2
+                                        ) {
+                                            return (
+                                                <span key={pageNumber} className="px-1 text-gray-400 text-sm select-none">
+                                                    ...
+                                                </span>
+                                            );
+                                        }
+                                        return null;
+                                    })}
+                                </div>
+
+                                <button
+                                    onClick={() => handlePageChange(pagination.currentPage + 1)}
+                                    disabled={pagination.currentPage === pagination.totalPages}
+                                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:border-gray-400 hover:text-black transition-colors cursor-pointer bg-white"
+                                    aria-label="Página siguiente"
+                                >
+                                    <ChevronRight size={18} />
+                                </button>
                             </div>
                         )}
 

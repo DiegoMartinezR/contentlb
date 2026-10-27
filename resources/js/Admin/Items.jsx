@@ -106,6 +106,8 @@ const Items = ({
     const pdfRef = useRef();
     const [videos, setVideos] = useState([]);
     const videoUrlRef = useRef();
+    const videoItemRef = useRef();
+    const [selectedVideoProduct, setSelectedVideoProduct] = useState(null);
     const [selectedApplications, setSelectedApplications] = useState([]);
     const [applications, setApplications] = useState([]);
 
@@ -304,13 +306,47 @@ const Items = ({
     /*************************/
     /* Funciones para Videos */
     /*************************/
+    const handleVideoProductChange = (event) => {
+        const selectedData = $(event.target).select2("data");
+        if (selectedData && selectedData.length > 0 && selectedData[0]?.data) {
+            setSelectedVideoProduct(selectedData[0].data);
+        } else {
+            setSelectedVideoProduct(null);
+        }
+    };
+
     const addVideo = (e) => {
         e.preventDefault();
-        const url = videoUrlRef.current.value.trim();
-        if (url) {
-            setVideos((prev) => [...prev, { url, order: prev.length + 1 }]);
-            videoUrlRef.current.value = "";
+        const url = videoUrlRef.current?.value?.trim();
+        if (!url) {
+            Swal.fire({
+                icon: "warning",
+                title: "URL requerida",
+                text: "Por favor ingresa la URL del video (YouTube, Vimeo o enlace directo).",
+            });
+            return;
         }
+
+        const newVideo = {
+            url,
+            order: videos.length + 1,
+            item_id: selectedVideoProduct?.id || null,
+            item_name: selectedVideoProduct?.name || null,
+            item_image: selectedVideoProduct?.image || null,
+            item_price: selectedVideoProduct?.price || null,
+            item_discount: selectedVideoProduct?.discount || null,
+            item_final_price: selectedVideoProduct?.final_price || null,
+            item_slug: selectedVideoProduct?.slug || null,
+            product: selectedVideoProduct || null,
+            new: true,
+        };
+
+        setVideos((prev) => [...prev, newVideo]);
+        if (videoUrlRef.current) videoUrlRef.current.value = "";
+        if (videoItemRef.current) {
+            $(videoItemRef.current).val(null).trigger("change");
+        }
+        setSelectedVideoProduct(null);
     };
 
     const removeVideo = (e, index) => {
@@ -467,11 +503,34 @@ const Items = ({
                 data.linkvideo.map((video) => ({
                     url: video.url || video,
                     order: video.order || 0,
+                    item_id: video.item_id || null,
+                    item_name: video.item_name || null,
+                    item_image: video.item_image || null,
+                    item_price: video.item_price || null,
+                    item_discount: video.item_discount || null,
+                    item_final_price: video.item_final_price || null,
+                    item_slug: video.item_slug || null,
+                    product: video.item_id
+                        ? {
+                              id: video.item_id,
+                              name: video.item_name,
+                              image: video.item_image,
+                              price: video.item_price,
+                              discount: video.item_discount,
+                              final_price: video.item_final_price,
+                              slug: video.item_slug,
+                          }
+                        : null,
                 })),
             );
         } else {
             setVideos([]);
         }
+        if (videoUrlRef.current) videoUrlRef.current.value = "";
+        if (videoItemRef.current) {
+            $(videoItemRef.current).val(null).trigger("change");
+        }
+        setSelectedVideoProduct(null);
 
         // Cargar las imágenes de la galería
         if (data?.images) {
@@ -803,15 +862,20 @@ const Items = ({
             formData.append("deleted_pdfs", JSON.stringify(deletedPdfs));
         }
 
-        // Procesar Videos (links)
+        // Procesar Videos (links con producto anexado)
         const videoLinks = videos.filter((video) => !video.toDelete);
         const videoData = videoLinks.map((video, index) => ({
             url: video.url,
             order: index + 1,
+            item_id: video.item_id || video.product?.id || null,
+            item_name: video.item_name || video.product?.name || null,
+            item_image: video.item_image || video.product?.image || null,
+            item_price: video.item_price || video.product?.price || null,
+            item_discount: video.item_discount || video.product?.discount || null,
+            item_final_price: video.item_final_price || video.product?.final_price || null,
+            item_slug: video.item_slug || video.product?.slug || null,
         }));
-        if (videoData.length > 0) {
-            formData.append("linkvideo", JSON.stringify(videoData));
-        }
+        formData.append("linkvideo", JSON.stringify(videoData));
 
         // Videos marcados para eliminar
         const deletedVideos = videos
@@ -2285,7 +2349,6 @@ const Items = ({
                                                     <InputFormGroup
                                                         eRef={colorRef}
                                                         label="Color"
-                                                        required
                                                         hidden={
                                                             !Fillable.has(
                                                                 "items",
@@ -2298,7 +2361,6 @@ const Items = ({
                                                     <InputFormGroup
                                                         eRef={sizeRef}
                                                         label="Talla"
-                                                        required
                                                         hidden={
                                                             !Fillable.has(
                                                                 "items",
@@ -3325,45 +3387,63 @@ const Items = ({
                                                                     }}
                                                                 >
                                                                     <div
-                                                                        className="d-flex align-items-center flex-grow-1"
+                                                                        className="d-flex flex-column flex-grow-1"
                                                                         style={{
                                                                             minWidth: 0,
                                                                             overflow:
                                                                                 "hidden",
                                                                         }}
                                                                     >
-                                                                        <span
-                                                                            className="badge bg-success me-3 flex-shrink-0"
-                                                                            style={{
-                                                                                minWidth:
-                                                                                    "28px",
-                                                                            }}
-                                                                        >
-                                                                            {index +
-                                                                                1}
-                                                                        </span>
-                                                                        <i className="fas fa-grip-vertical text-muted me-3 flex-shrink-0"></i>
-                                                                        <i className="fas fa-video text-success me-2 flex-shrink-0"></i>
-                                                                        <span
-                                                                            className="small"
-                                                                            style={{
-                                                                                overflow:
-                                                                                    "hidden",
-                                                                                textOverflow:
-                                                                                    "ellipsis",
-                                                                                whiteSpace:
-                                                                                    "nowrap",
-                                                                                maxWidth:
-                                                                                    "100%",
-                                                                            }}
-                                                                            title={
-                                                                                video.url
-                                                                            }
-                                                                        >
-                                                                            {
-                                                                                video.url
-                                                                            }
-                                                                        </span>
+                                                                        <div className="d-flex align-items-center">
+                                                                            <span
+                                                                                className="badge bg-success me-2 flex-shrink-0"
+                                                                                style={{
+                                                                                    minWidth:
+                                                                                        "26px",
+                                                                                }}
+                                                                            >
+                                                                                {index +
+                                                                                    1}
+                                                                            </span>
+                                                                            <i className="fas fa-grip-vertical text-muted me-2 flex-shrink-0"></i>
+                                                                            <i className="fas fa-video text-danger me-2 flex-shrink-0"></i>
+                                                                            <span
+                                                                                className="small text-truncate"
+                                                                                title={video.url}
+                                                                            >
+                                                                                {video.url}
+                                                                            </span>
+                                                                        </div>
+                                                                        {/* Producto Anexado Badge */}
+                                                                        <div className="mt-1 ps-4 ms-2 d-flex align-items-center">
+                                                                            {(video.item_id || video.product || video.item_name) ? (
+                                                                                <div className="badge bg-white text-dark border d-inline-flex align-items-center gap-2 py-1 px-2 shadow-xs">
+                                                                                    {(video.item_image || video.product?.image) ? (
+                                                                                        <img
+                                                                                            src={(video.item_image || video.product?.image).startsWith("http") ? (video.item_image || video.product?.image) : `/storage/images/item/${video.item_image || video.product?.image}`}
+                                                                                            alt=""
+                                                                                            style={{ width: "22px", height: "22px", objectFit: "cover", borderRadius: "4px" }}
+                                                                                            onError={(e) => { e.target.style.display = 'none'; }}
+                                                                                        />
+                                                                                    ) : (
+                                                                                        <i className="fas fa-box text-primary"></i>
+                                                                                    )}
+                                                                                    <span className="text-muted small">Producto:</span>
+                                                                                    <span className="fw-semibold text-truncate" style={{ maxWidth: "260px" }}>
+                                                                                        {video.item_name || video.product?.name || `ID #${video.item_id}`}
+                                                                                    </span>
+                                                                                    {(video.item_final_price || video.item_price || video.product?.final_price || video.product?.price) && (
+                                                                                        <span className="badge bg-success-subtle text-success border border-success-subtle">
+                                                                                            {CurrencySymbol()} {video.item_final_price || video.product?.final_price || video.item_price || video.product?.price}
+                                                                                        </span>
+                                                                                    )}
+                                                                                </div>
+                                                                            ) : (
+                                                                                <span className="badge bg-light text-muted border py-1 px-2 fw-normal">
+                                                                                    <i className="fas fa-video me-1"></i> Solo video
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
                                                                     </div>
                                                                     <div className="d-flex gap-2 flex-shrink-0 ms-2">
                                                                         <a
@@ -3396,22 +3476,62 @@ const Items = ({
                                                         })}
                                                 </div>
 
-                                                {/* Formulario para agregar nuevo video */}
-                                                <div className="input-group">
-                                                    <input
-                                                        ref={videoUrlRef}
-                                                        type="url"
-                                                        className="form-control"
-                                                        placeholder="https://youtube.com/watch?v=..."
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn-success"
-                                                        onClick={addVideo}
-                                                    >
-                                                        <i className="fas fa-plus me-2"></i>
-                                                        Agregar
-                                                    </button>
+                                                {/* Formulario para agregar nuevo video (producto anexado opcional) */}
+                                                <div className="card bg-light border border-2 border-dashed p-3 rounded-3">
+                                                    <h6 className="fw-bold text-dark mb-2 d-flex align-items-center gap-2">
+                                                        <i className="fas fa-plus-circle text-success"></i>
+                                                        Agregar Video
+                                                    </h6>
+                                                    <div className="row g-3">
+                                                        <div className="col-12">
+                                                            <label className="form-label small fw-semibold text-muted mb-1">
+                                                                URL del Video <span className="text-danger">*</span>
+                                                            </label>
+                                                            <div className="input-group">
+                                                                <span className="input-group-text bg-white">
+                                                                    <i className="fab fa-youtube text-danger"></i>
+                                                                </span>
+                                                                <input
+                                                                    ref={videoUrlRef}
+                                                                    type="url"
+                                                                    className="form-control"
+                                                                    placeholder="https://youtube.com/watch?v=... o https://vimeo.com/..."
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                        <div className="col-12">
+                                                            <SelectAPIFormGroup
+                                                                id="video-product-select"
+                                                                col="col-12"
+                                                                eRef={videoItemRef}
+                                                                searchAPI="/api/admin/items/paginate"
+                                                                searchBy="name"
+                                                                label="Producto Anexado al Video (Opcional)"
+                                                                dropdownParent="#principal-container"
+                                                                onChange={handleVideoProductChange}
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    {selectedVideoProduct && (
+                                                        <div className="alert alert-success d-flex align-items-center gap-2 py-2 px-3 mt-2 mb-0">
+                                                            <i className="fas fa-check-circle text-success"></i>
+                                                            <span className="small">
+                                                                Producto seleccionado: <strong>{selectedVideoProduct.name}</strong> ({CurrencySymbol()} {selectedVideoProduct.final_price || selectedVideoProduct.price})
+                                                            </span>
+                                                        </div>
+                                                    )}
+
+                                                    <div className="d-flex justify-content-end mt-3">
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-success d-flex align-items-center gap-2"
+                                                            onClick={addVideo}
+                                                        >
+                                                            <i className="fas fa-plus"></i>
+                                                            <span>{selectedVideoProduct ? "Agregar Video con Producto" : "Agregar Video"}</span>
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>

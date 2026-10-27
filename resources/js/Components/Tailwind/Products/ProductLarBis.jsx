@@ -15,7 +15,7 @@ import ProductVideosLarBis from "./ProductVideosLarBis";
 const ProductLarBis = ({ items = [], data = {}, cart = [], setCart }) => {
     // Si se activa la opción de solo videos, delegar a ProductVideosLarBis
     if (data?.only_videos || data?.type === "videos" || data?.mode === "videos") {
-        return <ProductVideosLarBis items={items} data={data} />;
+        return <ProductVideosLarBis items={items} data={data} cart={cart} setCart={setCart} />;
     }
 
     const navigationPrevRef = useRef(null);

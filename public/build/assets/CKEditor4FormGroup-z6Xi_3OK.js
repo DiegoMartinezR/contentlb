@@ -1,0 +1,1 @@
+import"./vendor-react-KJ4QV0zo.js";import{$ as o}from"./jquery-CNb49xUp.js";"undefined"!=typeof window&&void 0!==o&&o(document).on("focusin.modal-ckeditor",function(e){o(e.target).closest(".cke_dialog, .cke").length&&e.stopImmediatePropagation()});

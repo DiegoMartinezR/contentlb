@@ -31,6 +31,22 @@ import "swiper/css/pagination";
 import { CurrencySymbol } from "../../../Utils/Number2Currency";
 import General from "../../../Utils/General";
 import CartModalRainstar from "../Components/CartModalRainstar";
+import CardProductCrossSellLarBis from "../Products/Components/CardProductCrossSellLarBis";
+
+/**
+ * Helper para formatear precios: enteros sin decimales si es exacto, o con decimales si tiene
+ */
+const formatPrice = (val) => {
+    if (val === undefined || val === null || val === "") return "";
+    const num = Number(val);
+    if (isNaN(num)) return String(val);
+    const rounded = Math.round(num * 100) / 100;
+    const hasDecimals = rounded % 1 !== 0;
+    return rounded.toLocaleString("en-US", {
+        minimumFractionDigits: hasDecimals ? 2 : 0,
+        maximumFractionDigits: 2,
+    });
+};
 
 /**
  * ProductDetailLarbis — Prototipo Funcional de Alta Fidelidad
@@ -50,6 +66,46 @@ import CartModalRainstar from "../Components/CartModalRainstar";
  *    - Módulo Cross-Sell "Filtros & Accesorios" con tarjetas, insignias, calificaciones y carrusel
  *    - Acordeones interactivos: "Características del producto", "Envíos y devoluciones", "Descargar ficha técnica"
  */
+const getColorCss = (colorStr) => {
+    if (!colorStr) return "#e5e7eb";
+    const c = String(colorStr).trim().toLowerCase();
+    if (c.startsWith("#") || c.startsWith("rgb")) return colorStr;
+    const map = {
+        blanco: "#FFFFFF",
+        white: "#FFFFFF",
+        negro: "#171717",
+        black: "#171717",
+        gris: "#9CA3AF",
+        gray: "#9CA3AF",
+        "gris claro": "#D1D5DB",
+        "gris oscuro": "#4B5563",
+        rojo: "#EF4444",
+        red: "#EF4444",
+        azul: "#3B82F6",
+        blue: "#3B82F6",
+        verde: "#10B981",
+        green: "#10B981",
+        amarillo: "#F59E0B",
+        yellow: "#F59E0B",
+        dorado: "#D4AF37",
+        gold: "#D4AF37",
+        plata: "#E5E7EB",
+        silver: "#E5E7EB",
+        marron: "#78350F",
+        cafe: "#78350F",
+        brown: "#78350F",
+        beige: "#F5F5DC",
+        naranja: "#F97316",
+        orange: "#F97316",
+        morado: "#8B5CF6",
+        purple: "#8B5CF6",
+        rosa: "#EC4899",
+        rosado: "#EC4899",
+        pink: "#EC4899",
+    };
+    return map[c] || c;
+};
+
 const ProductDetailLarbis = ({
     item = {},
     data = {},
@@ -58,6 +114,9 @@ const ProductDetailLarbis = ({
     generals = [],
     favorites = [],
     setFavorites,
+    session = null,
+    isUser = null,
+    ...rest
 }) => {
     const itemsRest = new ItemsRest();
 
@@ -65,7 +124,7 @@ const ProductDetailLarbis = ({
     const [selectedVariant, setSelectedVariant] = useState(item);
     const [variantsForSelectedGroup, setVariantsForSelectedGroup] = useState([]);
     const [selectedAttributes, setSelectedAttributes] = useState({});
-    const [selectedColor, setSelectedColor] = useState("Blanco");
+    const [selectedColor, setSelectedColor] = useState(item?.color || "");
 
     // Estados de UI y navegación de imágenes
     const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -76,9 +135,50 @@ const ProductDetailLarbis = ({
     const [modalOpen, setModalOpen] = useState(false);
     const [relationsItems, setRelationsItems] = useState([]);
 
-    // Estados de acordeones
+    // Estados para Reseñas dinámicas
+    const [reviewStats, setReviewStats] = useState({
+        averageScore: "5.0",
+        totalReviews: 0,
+    });
+
+    useEffect(() => {
+        const handleStats = (e) => {
+            if (e?.detail) {
+                setReviewStats(e.detail);
+            }
+        };
+        window.addEventListener("product-review-stats-loaded", handleStats);
+        return () => window.removeEventListener("product-review-stats-loaded", handleStats);
+    }, []);
+
+    const scrollToReviews = (openModal = false) => {
+        const findTarget = () =>
+            document.getElementById("product-reviews-section") ||
+            document.querySelector("[data-section='product-reviews']") ||
+            document.querySelector(".product-reviews-section") ||
+            document.getElementById("write-review-form-container") ||
+            document.querySelector("section[id*='review']") ||
+            document.querySelector("[class*='ProductDetailReview']");
+
+        const el = findTarget();
+        if (el) {
+            const headerOffset = 100;
+            const elementPosition = el.getBoundingClientRect().top;
+            const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
+            window.scrollTo({
+                top: offsetPosition,
+                behavior: "smooth",
+            });
+        }
+
+        if (openModal) {
+            window.dispatchEvent(new CustomEvent("open-product-review-modal"));
+        }
+    };
+
+    // Estados de acordeones (Características cerrado por defecto)
     const [accordionOpen, setAccordionOpen] = useState({
-        features: true,
+        features: false,
         shipping: false,
         specs: false,
     });
@@ -99,13 +199,137 @@ const ProductDetailLarbis = ({
         }
     }, [activeImageIndex]);
 
-    const currentProduct = selectedVariant
-        ? {
-            ...selectedVariant,
-            brand: selectedVariant.brand || item?.brand,
-            category: selectedVariant.category || item?.category,
+    // Identificar el producto Master del grupo (el que tiene is_master: true/1, o item si es master)
+    const masterProduct =
+        variantsForSelectedGroup.find((v) => v.is_master || v.is_master === 1) ||
+        (item?.is_master ? item : null) ||
+        item;
+
+    const currentVariant = selectedVariant || item;
+
+    // Helper para verificar texto HTML significativo (no vacío ni solo <p><br></p>)
+    const hasHtmlContent = (str) => {
+        if (!str || typeof str !== "string") return false;
+        const plain = str.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
+        return plain.length > 0;
+    };
+
+    // Descripción: usar la de la variante si tiene contenido real; sino, heredar del master
+    const resolvedDescription = hasHtmlContent(currentVariant?.description)
+        ? currentVariant.description
+        : (masterProduct?.description || item?.description || "");
+
+    // Resumen: usar el de la variante si tiene contenido; sino, del master
+    const resolvedSummary = hasHtmlContent(currentVariant?.summary)
+        ? currentVariant.summary
+        : (masterProduct?.summary || item?.summary || "");
+
+    // Especificaciones / Características: si la variante tiene las suyas propias, usarlas; sino, heredar del master
+    const variantSpecs = (
+        Array.isArray(currentVariant?.specifications) && currentVariant.specifications.length > 0
+            ? currentVariant.specifications
+            : null
+    );
+    const masterSpecs = (
+        Array.isArray(masterProduct?.specifications) && masterProduct.specifications.length > 0
+            ? masterProduct.specifications
+            : (Array.isArray(item?.specifications) && item.specifications.length > 0 ? item.specifications : null)
+    );
+    const resolvedSpecifications = variantSpecs || masterSpecs || [];
+
+    // Ficha técnica (PDF): si la variante tiene pdf propio, usarlo; sino, heredar del master
+    const variantPdf = currentVariant?.pdf;
+    const masterPdf = masterProduct?.pdf || item?.pdf;
+    const resolvedPdf = variantPdf || masterPdf;
+
+    // Video: si la variante tiene linkvideo, usarlo; sino, del master
+    const resolvedVideo =
+        (Array.isArray(currentVariant?.linkvideo) && currentVariant.linkvideo.length > 0) || currentVariant?.linkvideo
+            ? currentVariant.linkvideo
+            : (masterProduct?.linkvideo || item?.linkvideo);
+
+    // SKU: siempre de la variante activa (o master como fallback)
+    const resolvedSku = currentVariant?.sku || masterProduct?.sku || item?.sku || "";
+
+    // Precios: SIEMPRE de la variante activa
+    const resolvedPrice = currentVariant?.price ?? masterProduct?.price ?? item?.price ?? 0;
+    const resolvedDiscount = currentVariant?.discount ?? masterProduct?.discount ?? item?.discount ?? 0;
+    const resolvedFinalPrice = currentVariant?.final_price ?? masterProduct?.final_price ?? item?.final_price ?? 0;
+
+    // Nombre / Título: si la variante tiene nombre, usarlo; sino, del master
+    const resolvedName = currentVariant?.name || masterProduct?.name || item?.name;
+
+    const currentProduct = {
+        ...masterProduct,
+        ...currentVariant,
+        id: currentVariant?.id || masterProduct?.id || item?.id,
+        name: resolvedName,
+        sku: resolvedSku,
+        price: resolvedPrice,
+        discount: resolvedDiscount,
+        final_price: resolvedFinalPrice,
+        description: resolvedDescription,
+        summary: resolvedSummary,
+        specifications: resolvedSpecifications,
+        pdf: resolvedPdf,
+        linkvideo: resolvedVideo,
+        color: currentVariant?.color || selectedColor || item?.color,
+        brand: currentVariant?.brand || masterProduct?.brand || item?.brand,
+        category: currentVariant?.category || masterProduct?.category || item?.category,
+        subcategory: currentVariant?.subcategory || masterProduct?.subcategory || item?.subcategory,
+    };
+
+    // Función para seleccionar variante y actualizar la URL sin recargar la página
+    const handleSelectVariant = (variantOrColor) => {
+        let target = null;
+        if (typeof variantOrColor === "object" && variantOrColor !== null) {
+            target = variantOrColor;
+        } else if (typeof variantOrColor === "string") {
+            target = variantsForSelectedGroup.find(
+                (v) => v.color && String(v.color).trim().toLowerCase() === variantOrColor.trim().toLowerCase()
+            );
         }
-        : item;
+        if (!target) return;
+
+        setSelectedVariant(target);
+        setSelectedColor(target.color || "");
+        setActiveImageIndex(0);
+
+        // Actualizar URL en el navegador
+        const targetSlug = target.slug || target.id;
+        if (targetSlug) {
+            const targetUrl = `/product/${targetSlug}`;
+            if (window.location.pathname !== targetUrl) {
+                window.history.pushState({ variantId: target.id }, "", targetUrl);
+            }
+        }
+    };
+
+    // Sincronizar navegación atrás/adelante del navegador con la variante activa
+    useEffect(() => {
+        const handlePopState = () => {
+            const pathParts = window.location.pathname.split("/product/");
+            if (pathParts.length > 1) {
+                const currentSlug = pathParts[1].replace(/\/$/, "");
+                const matched = variantsForSelectedGroup.find(
+                    (v) => String(v.slug) === currentSlug || String(v.id) === currentSlug
+                );
+                if (matched) {
+                    setSelectedVariant(matched);
+                    setSelectedColor(matched.color || "");
+                    setActiveImageIndex(0);
+                }
+            }
+        };
+
+        window.addEventListener("popstate", handlePopState);
+        return () => window.removeEventListener("popstate", handlePopState);
+    }, [variantsForSelectedGroup]);
+
+    // Lógica de descuento
+    const hasDiscount =
+        Number(currentProduct?.price) > Number(currentProduct?.final_price) &&
+        Number(currentProduct?.final_price) > 0;
 
     // Sincronizar favoritos
     useEffect(() => {
@@ -158,17 +382,19 @@ const ProductDetailLarbis = ({
     // Productos relacionados / accesorios
     const productosRelacionados = async (prod) => {
         try {
-            const hasSubcat = Boolean(prod?.subcategory_id || prod?.subcategory?.id);
             const request = {
                 id: prod?.id,
-                related_filter: data?.related_filter || (hasSubcat ? "subcategory" : "category"),
-                related_limit: data?.related_limit || 6,
+                related_filter: data?.related_filter || "manual_or_group",
+                related_limit: data?.related_limit || 8,
             };
             const response = await itemsRest.productsRelations(request);
-            if (!response) return;
-            setRelationsItems(Object.values(response));
+            if (!response || !Array.isArray(response) || response.length === 0) {
+                setRelationsItems([]);
+                return;
+            }
+            setRelationsItems(response);
         } catch (error) {
-            // Manejo silencioso
+            setRelationsItems([]);
         }
     };
 
@@ -176,6 +402,7 @@ const ProductDetailLarbis = ({
         if (item?.id) {
             productosRelacionados(item);
             setSelectedVariant(item);
+            setSelectedColor(item?.color || "");
 
             const initialAttributes = {};
             const itemAttrs = Array.isArray(item.attributes)
@@ -209,6 +436,24 @@ const ProductDetailLarbis = ({
                             new Map(allVariants.map((v) => [v.id, v])).values()
                         );
                         setVariantsForSelectedGroup(uniqueVariants);
+
+                        // Mantener una variante seleccionada por defecto si es un producto con variantes
+                        const variantsWithColor = uniqueVariants.filter(
+                            (v) => v.color && String(v.color).trim() !== ""
+                        );
+
+                        if ((!item.color || String(item.color).trim() === "") && variantsWithColor.length > 0) {
+                            const defaultVariant = variantsWithColor[0];
+                            setSelectedVariant(defaultVariant);
+                            setSelectedColor(defaultVariant.color);
+                            const targetSlug = defaultVariant.slug || defaultVariant.id;
+                            if (targetSlug && window.location.pathname !== `/product/${targetSlug}`) {
+                                window.history.replaceState({ variantId: defaultVariant.id }, "", `/product/${targetSlug}`);
+                            }
+                        } else if (item.color && String(item.color).trim() !== "") {
+                            setSelectedVariant(item);
+                            setSelectedColor(item.color);
+                        }
                     })
                     .catch(() => {
                         setVariantsForSelectedGroup([item]);
@@ -219,23 +464,35 @@ const ProductDetailLarbis = ({
         }
     }, [item]);
 
-    // Galería de imágenes (100% dinámica: solo imágenes reales del producto)
-    const rawImages = [
-        currentProduct?.image || item?.image,
-        ...(Array.isArray(currentProduct?.images)
-            ? currentProduct.images
-            : Object.values(currentProduct?.images || {})),
-        ...(Array.isArray(item?.images)
-            ? item.images
-            : Object.values(item?.images || {})),
-    ]
-        .map((img) => img?.url || img)
-        .filter((url, idx, self) => url && typeof url === "string" && self.indexOf(url) === idx);
+    // Galería de imágenes: si la variante seleccionada tiene su propia multimedia, mostrarla;
+    // de lo contrario, mantener la galería del producto master
+    const getValidImages = (obj) => {
+        if (!obj) return [];
+        const raw = [
+            obj?.image,
+            ...(Array.isArray(obj?.images) ? obj.images : Object.values(obj?.images || {})),
+        ];
+        return raw
+            .map((img) => img?.url || img)
+            .filter(
+                (url, idx, self) =>
+                    url &&
+                    typeof url === "string" &&
+                    !url.includes("no_img") &&
+                    !url.includes("null") &&
+                    self.indexOf(url) === idx
+            );
+    };
 
-    // Mantiene solo las imágenes que realmente existan (si solo hay 1, se muestra solo 1 miniatura)
-    const displayImages = rawImages.length > 0
-        ? rawImages
-        : (currentProduct?.image || item?.image ? [currentProduct?.image || item?.image] : ["/api/cover/thumbnail/null"]);
+    const variantImages = getValidImages(selectedVariant);
+    const masterImages = getValidImages(masterProduct || item);
+
+    const displayImages =
+        variantImages.length > 0
+            ? variantImages
+            : masterImages.length > 0
+                ? masterImages
+                : ["/api/cover/thumbnail/null"];
 
     const currentMainImage = displayImages[activeImageIndex] || displayImages[0];
 
@@ -276,7 +533,7 @@ const ProductDetailLarbis = ({
                     text: "Este producto se encuentra temporalmente agotado.",
                     icon: "warning",
                     confirmButtonText: "Entendido",
-                    confirmButtonColor: "#171717",
+                    confirmButtonColor: "#222222",
                 });
                 return;
             }
@@ -321,44 +578,8 @@ const ProductDetailLarbis = ({
         }
     };
 
-    // Accesorios estáticos de alta fidelidad si no hay relacionados de BD
-    const fallbackAccessories = [
-        {
-            id: 10318,
-            name: "Purificador de aire Winix T500 Wifi",
-            sku: "10318",
-            rating: 4.9,
-            reviews_count: 48,
-            final_price: 179.99,
-            price: 229.99,
-            badge: "Últimas unidades",
-            image: currentProduct?.image || null,
-        },
-        {
-            id: 10319,
-            name: "Filtro Todo-en-Uno T500 HEPA & Carbón",
-            sku: "10319",
-            rating: 4.9,
-            reviews_count: 56,
-            final_price: 179.99,
-            price: 229.99,
-            badge: "Últimas unidades",
-            image: currentProduct?.image || null,
-        },
-        {
-            id: 10320,
-            name: "Pre-filtro lavable antimicrobiano T500",
-            sku: "10320",
-            rating: 4.8,
-            reviews_count: 24,
-            final_price: 59.99,
-            price: 89.99,
-            badge: "Últimas unidades",
-            image: currentProduct?.image || null,
-        },
-    ];
-
-    const accessoriesList = relationsItems.length > 0 ? relationsItems : fallbackAccessories;
+    // Lista de productos relacionados (solo datos reales)
+    const accessoriesList = Array.isArray(relationsItems) ? relationsItems : [];
 
     // Título de la sección de cross-sell: Subcategoría en 1er lugar, o Categoría si no tiene subcategoría
     const crossSellTitle =
@@ -414,16 +635,16 @@ const ProductDetailLarbis = ({
     return (
         <main
             id={data?.element_id || "productDetailLarbis"}
-            className="bg-white min-h-screen text-neutral-900 pt-28 sm:pt-32 md:pt-36 lg:pt-40 pb-16 lg:pb-20  font-['Epilogue',sans-serif] antialiased"
+            className="bg-white min-h-screen text-[#222222] pt-28 sm:pt-32 md:pt-36 lg:pt-40 pb-16 lg:pb-20  font-['Epilogue',sans-serif] antialiased"
         >
             <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">
                 {/* Breadcrumbs Navigation */}
                 <nav className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium text-neutral-400 mb-6 sm:mb-8 flex-wrap" aria-label="Breadcrumb">
-                    <a href="/" className="hover:text-neutral-900 transition-colors">
+                    <a href="/" className="hover:text-[#222222] transition-colors">
                         Inicio
                     </a>
                     <ChevronRight className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
-                    <a href="/tienda" className="hover:text-neutral-900 transition-colors">
+                    <a href="/tienda" className="hover:text-[#222222] transition-colors">
                         Tienda
                     </a>
                     {currentProduct?.category?.name && (
@@ -431,14 +652,14 @@ const ProductDetailLarbis = ({
                             <ChevronRight className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
                             <a
                                 href={`/tienda?category=${currentProduct.category.slug || currentProduct.category.id}`}
-                                className="hover:text-neutral-900 transition-colors"
+                                className="hover:text-[#222222] transition-colors"
                             >
                                 {currentProduct.category.name}
                             </a>
                         </>
                     )}
                     <ChevronRight className="w-3.5 h-3.5 text-neutral-300 shrink-0" />
-                    <span className="text-neutral-900 font-semibold truncate max-w-[200px] sm:max-w-xs md:max-w-md">
+                    <span className="text-[#222222] font-semibold truncate max-w-[200px] sm:max-w-xs md:max-w-md">
                         {currentProduct?.name || item?.name || "Detalle de Producto"}
                     </span>
                 </nav>
@@ -452,10 +673,10 @@ const ProductDetailLarbis = ({
                     {/* ============================================================ */}
                     {/* COLUMNA IZQUIERDA: GALERÍA DE IMÁGENES (STICKY)              */}
                     {/* ============================================================ */}
-                    <div className="lg:col-span-6 xl:col-span-7 lg:sticky lg:top-32 xl:top-36 z-10 transition-all">
+                    <div className="lg:col-span-6 xl:col-span-8 lg:sticky lg:top-32 xl:top-36 z-10 transition-all">
                         <div className="flex flex-col-reverse md:flex-row gap-3 sm:gap-4 items-start w-full">
                             {/* Tira Vertical de Miniaturas (Dinámica: se limita a 6 visibles y luego scrolleable) */}
-                            <div className="flex md:flex-col gap-2.5 overflow-x-auto md:overflow-y-auto w-full md:w-20 lg:w-[84px] shrink-0 md:max-h-[530px] scrollbar-thin scrollbar-thumb-neutral-300 py-1">
+                            <div className="flex md:flex-col gap-2.5 overflow-x-auto md:overflow-y-auto w-full md:w-20 lg:w-[84px] shrink-0 md:max-h-full scrollbar-thin scrollbar-thumb-neutral-300 py-1">
                                 {displayImages.map((img, idx) => {
                                     const isActive = activeImageIndex === idx;
                                     const imgUrl = getImageUrl(img);
@@ -467,15 +688,15 @@ const ProductDetailLarbis = ({
                                             type="button"
                                             onClick={() => setActiveImageIndex(idx)}
                                             aria-label={`Ver imagen ${idx + 1}`}
-                                            className={`w-16 h-16 md:w-full aspect-square rounded-lg p-1.5 bg-white shrink-0 transition-all duration-200 cursor-pointer flex items-center justify-center relative overflow-hidden group ${isActive
-                                                ? "border-2 border-neutral-900 shadow-xs"
+                                            className={`w-16 md:w-full aspect-square rounded-lg p-1.5 bg-white shrink-0 transition-all duration-200 cursor-pointer flex items-center justify-center relative overflow-hidden group ${isActive
+                                                ? "border-2 border-[#222222] shadow-xs"
                                                 : "border border-neutral-200 hover:border-neutral-400 opacity-80 hover:opacity-100"
                                                 }`}
                                         >
                                             <img
                                                 src={imgUrl}
                                                 alt={`Miniatura ${idx + 1}`}
-                                                className="w-full h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-300"
+                                                className="w-full h-full object-contain aspect-square mix-blend-multiply group-hover:scale-105 transition-transform duration-300"
                                                 onError={(e) => {
                                                     e.target.src = "/api/cover/thumbnail/null";
                                                 }}
@@ -485,8 +706,8 @@ const ProductDetailLarbis = ({
                                 })}
                             </div>
 
-                            {/* Contenedor de Imagen Principal (Alto de pantalla menos header larbis fixed) */}
-                            <div className="relative flex-1 w-full bg-white border border-neutral-200/90 rounded-2xl flex items-center justify-center p-6 sm:p-8 md:p-10 lg:p-12 overflow-hidden group h-[55vh] sm:h-[65vh] lg:h-[calc(100vh-140px)] min-h-[460px]">
+                            {/* Contenedor de Imagen Principal (Forma cuadrada aspect-square) */}
+                            <div className="relative flex-1 w-full bg-white border border-neutral-200/90 rounded-2xl flex items-center justify-center p-6 sm:p-8 md:p-10 lg:p-12 overflow-hidden group aspect-square">
                                 <AnimatePresence mode="wait">
                                     <motion.div
                                         key={activeImageIndex}
@@ -494,13 +715,13 @@ const ProductDetailLarbis = ({
                                         animate={{ opacity: 1, scale: 1 }}
                                         exit={{ opacity: 0, scale: 1.02 }}
                                         transition={{ duration: 0.25, ease: "easeOut" }}
-                                        className="w-full h-full flex items-center justify-center"
+                                        className="w-full h-full flex items-center justify-center aspect-square"
                                     >
                                         <img
                                             src={getImageUrl(currentMainImage)}
                                             alt={currentProduct?.name || item?.name || "Purificador de Aire"}
                                             itemProp="image"
-                                            className="max-h-full max-w-full object-contain mix-blend-multiply transition-transform duration-500 group-hover:scale-105 select-none"
+                                            className="max-h-full max-w-full w-full h-full object-contain aspect-square mix-blend-multiply transition-transform duration-500 group-hover:scale-105 select-none"
                                             onError={(e) => {
                                                 e.target.src = "/api/cover/thumbnail/null";
                                             }}
@@ -514,7 +735,7 @@ const ProductDetailLarbis = ({
                                         type="button"
                                         onClick={handleNextImage}
                                         aria-label="Siguiente imagen"
-                                        className="absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/95 border border-neutral-300 shadow-sm flex items-center justify-center text-neutral-700 hover:text-black hover:border-black hover:scale-105 active:scale-95 transition-all duration-200 z-20 cursor-pointer"
+                                        className="absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/95 border border-neutral-300 shadow-sm flex items-center justify-center text-neutral-700 hover:text-[#222222] hover:border-[#222222] hover:scale-105 active:scale-95 transition-all duration-200 z-20 cursor-pointer"
                                     >
                                         <ArrowRight className="w-5 h-5 stroke-[1.75]" />
                                     </button>
@@ -525,7 +746,7 @@ const ProductDetailLarbis = ({
                                     type="button"
                                     onClick={handleShare}
                                     aria-label="Compartir producto"
-                                    className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/80 hover:bg-neutral-100 text-neutral-500 hover:text-neutral-900 flex items-center justify-center transition-colors"
+                                    className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/80 hover:bg-neutral-100 text-neutral-500 hover:text-[#222222] flex items-center justify-center transition-colors"
                                     title="Compartir enlace"
                                 >
                                     <Share2 className="w-4 h-4 stroke-[1.75]" />
@@ -537,73 +758,79 @@ const ProductDetailLarbis = ({
                     {/* ============================================================ */}
                     {/* COLUMNA DERECHA: INFORMACIÓN Y SCROLL DETALLADO              */}
                     {/* ============================================================ */}
-                    <div className="lg:col-span-6 xl:col-span-5 space-y-5 lg:space-y-6">
+                    <div className="lg:col-span-6 xl:col-span-4 space-y-5 lg:space-y-6">
                         {/* Título del Producto */}
                         <div>
                             <h1
                                 itemProp="name"
-                                className="text-2xl sm:text-3xl lg:text-[32px] font-semibold text-neutral-900 tracking-tight leading-snug font-['Epilogue',sans-serif]"
+                                className="text-2xl sm:text-[28px] 3xl:text-[30px] font-bold text-[#222222] tracking-normal leading-snug font-['Epilogue',sans-serif]"
                             >
                                 {currentProduct?.name || item?.name || "Purificador de Aire Winix T500 con Plasmawave"}
                             </h1>
 
                             {/* SKU */}
-                            <p className="text-xs text-neutral-400 font-medium tracking-wide uppercase mt-1.5 font-['Epilogue',sans-serif]">
-                                SKU: {currentProduct?.sku || item?.sku || "100318"}
+                            <p className="text-sm 3xl:text-sm text-neutral-400 font-light tracking-wide uppercase mt-3 3xl:mt-5 font-['Epilogue',sans-serif]">
+                                SKU: {currentProduct?.sku || item?.sku }
                             </p>
-                        </div>
 
-                        {/* Fila de Valoración, Reseña y Wishlist */}
-                        <div className="flex items-center justify-between border-b border-neutral-100 pb-4">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                                {/* Estrellas Doradas */}
-                                <div className="flex items-center text-amber-400">
-                                    {[...Array(5)].map((_, i) => (
-                                        <Star
-                                            key={i}
-                                            className="w-4 h-4 fill-amber-400 text-amber-400"
-                                        />
-                                    ))}
+                              {/* Fila de Valoración, Reseña y Wishlist */}
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    {/* Estrellas Doradas */}
+                                    <button
+                                        type="button"
+                                        onClick={() => scrollToReviews(false)}
+                                        className="flex items-center gap-1 group cursor-pointer text-left"
+                                        aria-label="Ver reseñas de clientes"
+                                    >
+                                        <div className="flex items-center text-[#F5B800]">
+                                            {[1, 2, 3, 4, 5].map((starIdx) => {
+                                                const score = parseFloat(reviewStats.averageScore) || 5;
+                                                const isFilled = starIdx <= Math.round(score);
+                                                return (
+                                                    <Star
+                                                        key={starIdx}
+                                                        className={`w-4 h-4 ${
+                                                            isFilled
+                                                                ? "fill-[#F5B800] text-[#F5B800]"
+                                                                : "fill-transparent text-[#F5B800] stroke-[1.5]"
+                                                        }`}
+                                                    />
+                                                );
+                                            })}
+                                        </div>
+                                        <span className="text-xs font-semibold text-neutral-700 ml-1 group-hover:text-[#222222]">
+                                            {reviewStats.averageScore} ({reviewStats.totalReviews})
+                                        </span>
+                                    </button>
+                                    <span className="text-neutral-300 mx-1">·</span>
+                                    <button
+                                        type="button"
+                                        className="text-xs text-neutral-700 hover:text-[#222222] font-medium transition-colors hover:underline cursor-pointer"
+                                        onClick={() => scrollToReviews(true)}
+                                    >
+                                        Escribe una reseña
+                                    </button>
                                 </div>
-                                <span className="text-xs font-semibold text-neutral-700 ml-1">
-                                    4.3 (138)
-                                </span>
-                                <span className="text-neutral-300 mx-1">·</span>
+
+                                {/* Botón Favorito / Wishlist (Heart) */}
                                 <button
                                     type="button"
-                                    className="text-xs text-neutral-700 hover:text-black font-medium transition-colors hover:underline"
-                                    onClick={() => {
-                                        Swal.fire({
-                                            title: "Escribir una reseña",
-                                            text: "Comparte tu experiencia con este producto para ayudar a otros clientes.",
-                                            input: "textarea",
-                                            inputPlaceholder: "Escribe tu opinión aquí...",
-                                            showCancelButton: true,
-                                            confirmButtonText: "Publicar reseña",
-                                            cancelButtonText: "Cancelar",
-                                            confirmButtonColor: "#171717",
-                                        });
-                                    }}
+                                    onClick={toggleFavorite}
+                                    aria-label="Guardar en favoritos"
+                                    className="p-1.5 text-neutral-400 hover:text-rose-500 transition-colors"
                                 >
-                                    Escribe una reseña
+                                    <Heart
+                                        className={`w-5 h-5 transition-transform active:scale-125 ${isFavorite
+                                            ? "fill-rose-500 text-rose-500"
+                                            : "stroke-[1.75] hover:fill-rose-100"
+                                            }`}
+                                    />
                                 </button>
                             </div>
-
-                            {/* Botón Favorito / Wishlist (Heart) */}
-                            <button
-                                type="button"
-                                onClick={toggleFavorite}
-                                aria-label="Guardar en favoritos"
-                                className="p-1.5 text-neutral-400 hover:text-rose-500 transition-colors"
-                            >
-                                <Heart
-                                    className={`w-5 h-5 transition-transform active:scale-125 ${isFavorite
-                                        ? "fill-rose-500 text-rose-500"
-                                        : "stroke-[1.75] hover:fill-rose-100"
-                                        }`}
-                                />
-                            </button>
                         </div>
+
+                      
 
                         {/* Descripción y Enlace 'Leer más' */}
                         <div className="text-neutral-600 text-sm leading-relaxed font-normal">
@@ -615,62 +842,100 @@ const ProductDetailLarbis = ({
                             <button
                                 type="button"
                                 onClick={() => setIsDescriptionExpanded(!isDescriptionExpanded)}
-                                className="mt-1 text-xs font-semibold text-neutral-900 underline hover:text-neutral-600 transition-colors cursor-pointer inline-block"
+                                className="mt-1 text-xs font-semibold text-[#222222] underline hover:text-neutral-600 transition-colors cursor-pointer inline-block"
                             >
                                 {isDescriptionExpanded ? "Leer menos" : "Leer más"}
                             </button>
                         </div>
 
-                        {/* Selector de Color */}
-                        <div className="space-y-2.5 pt-1">
-                            <p className="text-sm text-neutral-900 font-normal">
-                                Color: <span className="font-semibold text-neutral-900">{selectedColor}</span>
-                            </p>
-                            <div className="flex items-center gap-3">
-                                {/* Swatch Blanco */}
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedColor("Blanco")}
-                                    aria-label="Color Blanco"
-                                    className={`w-7 h-7 rounded-full p-0.5 transition-all duration-150 flex items-center justify-center ${selectedColor === "Blanco"
-                                        ? "ring-2 ring-neutral-900 ring-offset-2"
-                                        : "ring-1 ring-neutral-300 hover:ring-neutral-500"
-                                        }`}
-                                >
-                                    <span className="w-full h-full rounded-full bg-white border border-neutral-300 block" />
-                                </button>
+                        {/* Selector de Color Dinámico */}
+                        {(() => {
+                            const colorVariants = variantsForSelectedGroup.filter(
+                                (v) => v.color && String(v.color).trim().length > 0
+                            );
+                            const hasColors =
+                                colorVariants.length > 0 ||
+                                (currentProduct?.color && String(currentProduct.color).trim().length > 0);
+                            if (!hasColors) return null;
 
-                                {/* Swatch Gris Claro */}
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedColor("Gris")}
-                                    aria-label="Color Gris"
-                                    className={`w-7 h-7 rounded-full p-0.5 transition-all duration-150 flex items-center justify-center ${selectedColor === "Gris"
-                                        ? "ring-2 ring-neutral-900 ring-offset-2"
-                                        : "ring-1 ring-neutral-300 hover:ring-neutral-500"
-                                        }`}
-                                >
-                                    <span className="w-full h-full rounded-full bg-[#D1D5DB] block" />
-                                </button>
-                            </div>
-                        </div>
+                            // Deduplicar por color para no repetir opciones idénticas
+                            const seenColors = new Set();
+                            const uniqueColorVariants = [];
+                            colorVariants.forEach((v) => {
+                                const colKey = String(v.color).trim().toLowerCase();
+                                if (!seenColors.has(colKey)) {
+                                    seenColors.add(colKey);
+                                    uniqueColorVariants.push(v);
+                                }
+                            });
+
+                            const itemsToDisplay =
+                                uniqueColorVariants.length > 0
+                                    ? uniqueColorVariants
+                                    : [{ id: currentProduct?.id, color: currentProduct?.color }];
+
+                            const activeColorName =
+                                selectedVariant?.color ||
+                                selectedColor ||
+                                currentProduct?.color ||
+                                itemsToDisplay[0]?.color;
+
+                            return (
+                                <div className="space-y-2.5 pt-1">
+                                    <p className="text-sm text-[#222222] font-normal">
+                                        Color: <span className="font-semibold text-[#222222]">{activeColorName}</span>
+                                    </p>
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                        {itemsToDisplay.map((v) => {
+                                            const isSelected =
+                                                (selectedVariant?.id && selectedVariant.id === v.id) ||
+                                                (activeColorName &&
+                                                    v.color &&
+                                                    String(activeColorName).trim().toLowerCase() ===
+                                                        String(v.color).trim().toLowerCase());
+                                            const cssColor = getColorCss(v.color);
+
+                                            return (
+                                                <button
+                                                    key={v.id || v.color}
+                                                    type="button"
+                                                    onClick={() => handleSelectVariant(v)}
+                                                    title={v.color}
+                                                    aria-label={`Color ${v.color}`}
+                                                    className={`w-7 h-7 rounded-full p-0.5 transition-all duration-150 flex items-center justify-center cursor-pointer ${
+                                                        isSelected
+                                                            ? "ring-2 ring-[#222222] ring-offset-2 scale-105 shadow-xs"
+                                                            : "ring-1 ring-neutral-300 hover:ring-neutral-500 hover:scale-105"
+                                                    }`}
+                                                >
+                                                    <span
+                                                        className="w-full h-full rounded-full border border-neutral-300 block shadow-2xs"
+                                                        style={{ backgroundColor: cssColor }}
+                                                    />
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })()}
 
                         {/* Selector de Cantidad */}
                         <div className="space-y-2 pt-1">
-                            <label className="text-xs sm:text-sm font-semibold text-neutral-900 block">
+                            <label className="text-xs sm:text-sm font-semibold text-[#222222] block">
                                 Seleccione la cantidad
                             </label>
-                            <div className="inline-flex items-center justify-between bg-neutral-100 rounded-full px-4 py-1.5 w-32 select-none">
+                            <div className="inline-flex items-center justify-between bg-neutral-100 rounded-full px-4 py-2.5 w-32 select-none">
                                 <button
                                     type="button"
                                     disabled={quantity <= 1}
                                     onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
                                     aria-label="Disminuir cantidad"
-                                    className="text-neutral-700 hover:text-black disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                    className="text-neutral-700 hover:text-[#222222] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                                 >
                                     <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
                                 </button>
-                                <span className="text-sm font-semibold text-neutral-900 px-2 font-['Epilogue',sans-serif]">
+                                <span className="text-sm font-semibold text-[#222222] px-2 font-['Epilogue',sans-serif]">
                                     {quantity}
                                 </span>
                                 <button
@@ -678,7 +943,7 @@ const ProductDetailLarbis = ({
                                     disabled={!currentProduct?.stock_unlimited && quantity >= (currentProduct?.stock || 99)}
                                     onClick={() => setQuantity((prev) => prev + 1)}
                                     aria-label="Aumentar cantidad"
-                                    className="text-neutral-700 hover:text-black disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                    className="text-neutral-700 hover:text-[#222222] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                                 >
                                     <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                                 </button>
@@ -687,12 +952,14 @@ const ProductDetailLarbis = ({
 
                         {/* Precios */}
                         <div className="flex items-center gap-3 pt-2 font-['Epilogue',sans-serif]">
-                            <span className="text-2xl sm:text-3xl font-bold text-neutral-900 tracking-tight leading-none">
-                                {CurrencySymbol()} {currentProduct?.final_price || currentProduct?.price || 999}
+                            <span className="text-2xl sm:text-3xl font-bold text-[#222222] tracking-tight leading-none">
+                                {CurrencySymbol()} {formatPrice(currentProduct?.final_price || currentProduct?.price)}
                             </span>
-                            <span className="text-lg sm:text-xl text-neutral-400 line-through font-semibold leading-none">
-                                {CurrencySymbol()} {currentProduct?.price_discount || currentProduct?.old_price || 1199}
-                            </span>
+                            {hasDiscount && (
+                                <span className="text-2xl sm:text-3xl text-neutral-400 line-through font-semibold leading-none">
+                                    {CurrencySymbol()} {formatPrice(currentProduct?.price)}
+                                </span>
+                            )}
                         </div>
 
                         {/* Botones de Acción (Comprar ahora & Añadir al carrito) */}
@@ -700,7 +967,7 @@ const ProductDetailLarbis = ({
                             <button
                                 type="button"
                                 onClick={handleBuyNow}
-                                className="w-full py-3.5 px-6 rounded-lg border border-neutral-900 text-neutral-900 bg-white hover:bg-neutral-900 hover:text-white font-semibold text-sm transition-all duration-200 text-center active:scale-[0.99] cursor-pointer"
+                                className="w-full py-3.5 px-6 rounded-lg border border-[#222222] text-[#222222] bg-white hover:bg-[#222222] hover:text-white font-semibold text-sm transition-all duration-200 text-center active:scale-[0.99] cursor-pointer"
                             >
                                 Comprar ahora
                             </button>
@@ -708,7 +975,7 @@ const ProductDetailLarbis = ({
                             <button
                                 type="button"
                                 onClick={(e) => handleAddToCart(e, currentProduct, quantity)}
-                                className="w-full py-3.5 px-6 rounded-lg bg-[#1F1F1F] hover:bg-black text-white font-semibold text-sm transition-all duration-200 text-center shadow-xs active:scale-[0.99] cursor-pointer"
+                                className="w-full py-3.5 px-6 rounded-lg bg-[#222222] hover:bg-neutral-800 text-white font-semibold text-sm transition-all duration-200 text-center shadow-xs active:scale-[0.99] cursor-pointer"
                             >
                                 Añadir al carrito
                             </button>
@@ -717,142 +984,85 @@ const ProductDetailLarbis = ({
                         {/* ============================================================ */}
                         {/* SECCIÓN CROSS-SELL: SUBCATEGORÍA O CATEGORÍA                 */}
                         {/* ============================================================ */}
-                        <section className="bg-[#F8F8F7] border border-neutral-200/80 rounded-2xl p-5 sm:p-6 mt-8">
-                            <div className="flex items-center justify-between mb-4">
-                                <h3 className="text-base sm:text-lg font-bold text-neutral-900 tracking-tight">
-                                    {crossSellTitle}
-                                </h3>
-                            </div>
+                        {accessoriesList.length > 0 && (
+                            <section className="bg-[#F8F8F7]   rounded-xl p-5 sm:py-6 sm:px-4 mt-8">
+                                <div className="flex items-center justify-between mb-4">
+                                    <h3 className="text-base sm:text-xl font-semibold tracking-normal text-[#222222]">
+                                        {crossSellTitle}
+                                    </h3>
+                                </div>
 
-                            {/* Carrusel / Grilla de Accesorios */}
-                            <div className="relative">
-                                <Swiper
-                                    modules={[Navigation, Pagination]}
-                                    spaceBetween={16}
-                                    slidesPerView={1.15}
-                                    breakpoints={{
-                                        480: { slidesPerView: 1.5 },
-                                        640: { slidesPerView: 2 },
-                                    }}
-                                    onSwiper={(swiper) => {
-                                        accessoriesSwiperRef.current = swiper;
-                                    }}
-                                    onSlideChange={(swiper) => {
-                                        setActiveAccessoryIndex(swiper.realIndex);
-                                    }}
-                                    className="!pb-3"
-                                >
-                                    {accessoriesList.map((acc, idx) => (
-                                        <SwiperSlide key={acc.id || idx}>
-                                            <div className="bg-white rounded-xl p-3.5 sm:p-4 border border-neutral-200/90 shadow-2xs flex flex-col justify-between h-full group hover:shadow-md transition-shadow">
-                                                {/* Encabezado: Badge & Wishlist */}
-                                                <div className="flex items-center justify-between mb-2">
-                                                    <span className="bg-[#FDE2E2] text-[#E02424] text-[10px] font-semibold px-2 py-0.5 rounded-full tracking-wide">
-                                                        {acc.badge || "Últimas unidades"}
-                                                    </span>
-                                                    <button
-                                                        type="button"
-                                                        aria-label="Guardar accesorio"
-                                                        className="text-neutral-400 hover:text-rose-500 transition-colors p-0.5"
-                                                    >
-                                                        <Heart className="w-3.5 h-3.5 stroke-[2]" />
-                                                    </button>
-                                                </div>
-
-                                                {/* Imagen del Accesorio */}
-                                                <div className="w-full aspect-square flex items-center justify-center p-3 overflow-hidden">
-                                                    <img
-                                                        src={getImageUrl(acc.image || currentMainImage)}
-                                                        alt={acc.name}
-                                                        className="max-h-full max-w-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-300"
-                                                        onError={(e) => {
-                                                            e.target.src = "/api/cover/thumbnail/null";
-                                                        }}
+                                {/* Carrusel de Productos Relacionados */}
+                                <div className="relative">
+                                    <Swiper
+                                        modules={[Navigation, Pagination]}
+                                        spaceBetween={16}
+                                        slidesPerView={1.15}
+                                        breakpoints={{
+                                            480: { slidesPerView: Math.min(accessoriesList.length, 1.4) },
+                                            640: { slidesPerView: Math.min(accessoriesList.length, 2) },
+                                        }}
+                                        onSwiper={(swiper) => {
+                                            accessoriesSwiperRef.current = swiper;
+                                        }}
+                                        onSlideChange={(swiper) => {
+                                            setActiveAccessoryIndex(swiper.realIndex);
+                                        }}
+                                        className="!pb-3"
+                                    >
+                                        {accessoriesList.map((acc, idx) => (
+                                            <SwiperSlide key={acc.id || idx} className="!h-auto flex">
+                                                <div className="w-full flex-1 h-full">
+                                                    <CardProductCrossSellLarBis
+                                                        product={acc}
+                                                        cart={cart}
+                                                        setCart={setCart}
                                                     />
                                                 </div>
+                                            </SwiperSlide>
+                                        ))}
+                                    </Swiper>
 
-                                                {/* Datos del Accesorio */}
-                                                <div className="mt-2 space-y-1">
-                                                    <h4 className="text-xs font-semibold text-neutral-900 line-clamp-2 leading-snug">
-                                                        {acc.name}
-                                                    </h4>
-                                                    <p className="text-[10px] text-neutral-400 font-medium">
-                                                        SKU: {acc.sku || "10318"}
-                                                    </p>
+                                    {/* Controles Inferiores del Carrusel: Dots al centro y Flechas a la derecha */}
+                                    {accessoriesList.length > 1 && (
+                                        <div className="relative flex items-center justify-between pt-3 border-t border-neutral-200/70 mt-2 min-h-[40px]">
+                                            {/* Indicadores de Páginas (Dots centrados) */}
+                                            <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10 pointer-events-none">
+                                                {[...Array(Math.min(4, accessoriesList.length))].map((_, dotIdx) => (
+                                                    <span
+                                                        key={dotIdx}
+                                                        className={`h-2 rounded-full transition-all duration-200 ${activeAccessoryIndex === dotIdx
+                                                            ? "w-4 bg-[#222222]"
+                                                            : "w-2 bg-neutral-300"
+                                                            }`}
+                                                    />
+                                                ))}
+                                            </div>
 
-                                                    {/* Rating */}
-                                                    <div className="flex items-center gap-1 text-[11px] text-neutral-700 pt-0.5">
-                                                        <div className="flex items-center text-amber-400">
-                                                            {[...Array(5)].map((_, i) => (
-                                                                <Star key={i} className="w-3 h-3 fill-amber-400 text-amber-400" />
-                                                            ))}
-                                                        </div>
-                                                        <span className="font-semibold">{acc.rating || "4.9"}</span>
-                                                        <span className="text-neutral-400">({acc.reviews_count || "48"})</span>
-                                                        <ChevronDown className="w-3 h-3 text-neutral-400" />
-                                                    </div>
-
-                                                    {/* Precio Accesorio */}
-                                                    <div className="flex items-center gap-2 pt-1">
-                                                        <span className="text-sm font-bold text-neutral-900 leading-none">
-                                                            ${acc.final_price || "179.99"}
-                                                        </span>
-                                                        <span className="text-xs text-neutral-400 line-through font-semibold leading-none">
-                                                            ${acc.price || "229.99"}
-                                                        </span>
-                                                    </div>
-                                                </div>
-
-                                                {/* Botón Añadir Accesorio */}
+                                            {/* Flechas de Navegación Circular (a la derecha) */}
+                                            <div className="flex items-center gap-2 ml-auto z-20">
                                                 <button
                                                     type="button"
-                                                    onClick={(e) => handleAddToCart(e, acc, 1)}
-                                                    className="w-full mt-3 py-2 px-3 rounded-lg border border-neutral-300 hover:border-neutral-900 hover:bg-neutral-900 hover:text-white text-neutral-900 text-xs font-semibold transition-all duration-200 text-center cursor-pointer"
+                                                    onClick={() => accessoriesSwiperRef.current?.slidePrev()}
+                                                    aria-label="Accesorio anterior"
+                                                    className="w-8 h-8 rounded-full border border-neutral-300 bg-white hover:bg-[#222222] hover:text-white hover:border-[#222222] transition-colors flex items-center justify-center text-neutral-700 cursor-pointer shadow-2xs"
                                                 >
-                                                    Añadir al carrito
+                                                    <ArrowLeft className="w-3.5 h-3.5 stroke-[2]" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => accessoriesSwiperRef.current?.slideNext()}
+                                                    aria-label="Siguiente accesorio"
+                                                    className="w-8 h-8 rounded-full border border-neutral-300 bg-white hover:bg-[#222222] hover:text-white hover:border-[#222222] transition-colors flex items-center justify-center text-neutral-700 cursor-pointer shadow-2xs"
+                                                >
+                                                    <ArrowRight className="w-3.5 h-3.5 stroke-[2]" />
                                                 </button>
                                             </div>
-                                        </SwiperSlide>
-                                    ))}
-                                </Swiper>
-
-                                {/* Controles Inferiores del Carrusel: Dots al centro y Flechas a la derecha */}
-                                <div className="relative flex items-center justify-between pt-3 border-t border-neutral-200/70 mt-2 min-h-[40px]">
-                                    {/* Indicadores de Páginas (Dots centrados) */}
-                                    <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10 pointer-events-none">
-                                        {[...Array(Math.max(2, accessoriesList.length))].slice(0, 4).map((_, dotIdx) => (
-                                            <span
-                                                key={dotIdx}
-                                                className={`h-2 rounded-full transition-all duration-200 ${activeAccessoryIndex === dotIdx
-                                                    ? "w-4 bg-neutral-900"
-                                                    : "w-2 bg-neutral-300"
-                                                    }`}
-                                            />
-                                        ))}
-                                    </div>
-
-                                    {/* Flechas de Navegación Circular (a la derecha) */}
-                                    <div className="flex items-center gap-2 ml-auto z-20">
-                                        <button
-                                            type="button"
-                                            onClick={() => accessoriesSwiperRef.current?.slidePrev()}
-                                            aria-label="Accesorio anterior"
-                                            className="w-8 h-8 rounded-full border border-neutral-300 bg-white hover:bg-neutral-900 hover:text-white hover:border-neutral-900 transition-colors flex items-center justify-center text-neutral-700 cursor-pointer shadow-2xs"
-                                        >
-                                            <ArrowLeft className="w-3.5 h-3.5 stroke-[2]" />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => accessoriesSwiperRef.current?.slideNext()}
-                                            aria-label="Siguiente accesorio"
-                                            className="w-8 h-8 rounded-full border border-neutral-300 bg-white hover:bg-neutral-900 hover:text-white hover:border-neutral-900 transition-colors flex items-center justify-center text-neutral-700 cursor-pointer shadow-2xs"
-                                        >
-                                            <ArrowRight className="w-3.5 h-3.5 stroke-[2]" />
-                                        </button>
-                                    </div>
+                                        </div>
+                                    )}
                                 </div>
-                            </div>
-                        </section>
+                            </section>
+                        )}
 
                         {/* ============================================================ */}
                         {/* SECCIÓN ACORDEONES: DETALLES, ENVÍOS Y FICHA TÉCNICA         */}
@@ -865,11 +1075,11 @@ const ProductDetailLarbis = ({
                                     onClick={() => toggleAccordion("features")}
                                     className="w-full flex items-center justify-between text-left group cursor-pointer"
                                 >
-                                    <span className="text-sm sm:text-base font-bold text-neutral-900 group-hover:text-black">
+                                    <span className="text-sm sm:text-base font-bold text-[#222222] group-hover:text-[#222222]">
                                         Características del producto
                                     </span>
                                     <ChevronDown
-                                        className={`w-5 h-5 text-neutral-500 transition-transform duration-300 ${accordionOpen.features ? "rotate-180 text-black" : ""
+                                        className={`w-5 h-5 text-neutral-500 transition-transform duration-300 ${accordionOpen.features ? "rotate-180 text-[#222222]" : ""
                                             }`}
                                     />
                                 </button>
@@ -883,23 +1093,39 @@ const ProductDetailLarbis = ({
                                             transition={{ duration: 0.25 }}
                                             className="overflow-hidden"
                                         >
-                                            <div className="pt-4 pb-2 space-y-3">
-                                                <div className="grid grid-cols-1 gap-2.5">
-                                                    {displaySpecifications.map((spec, sIdx) => (
-                                                        <div
+                                            <ol className="pt-3 pb-1 space-y-0 sm:space-y-0 list-none">
+                                                {displaySpecifications.map((spec, sIdx) => {
+                                                    const title = typeof spec === "object" ? (spec.title || spec.name) : null;
+                                                    const description = typeof spec === "object" ? (spec.description || spec.value) : spec;
+                                                    const fullText = `${title ? `${title}: ` : ""}${description || ""}`;
+
+                                                    return (
+                                                        <li
                                                             key={sIdx}
-                                                            className="flex flex-col sm:flex-row sm:items-start text-xs sm:text-sm py-1.5 border-b border-neutral-100 last:border-0"
+                                                            className="flex items-start sm:items-center gap-2 text-xs sm:text-sm py-0.5 leading-snug min-w-0"
                                                         >
-                                                            <span className="font-semibold text-neutral-900 sm:w-1/3 shrink-0">
-                                                                {spec.title || spec.name}:
+                                                            <span className="font-bold text-[#222222] shrink-0 min-w-[18px] select-none">
+                                                                {sIdx + 1}.
                                                             </span>
-                                                            <span className="text-neutral-600 sm:w-2/3 mt-0.5 sm:mt-0 font-normal">
-                                                                {spec.description || spec.value || "-"}
-                                                            </span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
+                                                            <div
+                                                                className="text-neutral-700 flex-1 truncate min-w-0"
+                                                                title={fullText}
+                                                            >
+                                                                {title && (
+                                                                    <span className="font-semibold text-[#222222] mr-1.5">
+                                                                        {title}{description ? ":" : ""}
+                                                                    </span>
+                                                                )}
+                                                                {description && (
+                                                                    <span className="text-neutral-600 font-normal">
+                                                                        {description}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ol>
                                         </motion.div>
                                     )}
                                 </AnimatePresence>
@@ -912,11 +1138,11 @@ const ProductDetailLarbis = ({
                                     onClick={() => toggleAccordion("shipping")}
                                     className="w-full flex items-center justify-between text-left group cursor-pointer"
                                 >
-                                    <span className="text-sm sm:text-base font-bold text-neutral-900 group-hover:text-black">
+                                    <span className="text-sm sm:text-base font-bold text-[#222222] group-hover:text-[#222222]">
                                         Envíos y devoluciones
                                     </span>
                                     <ChevronDown
-                                        className={`w-5 h-5 text-neutral-500 transition-transform duration-300 ${accordionOpen.shipping ? "rotate-180 text-black" : ""
+                                        className={`w-5 h-5 text-neutral-500 transition-transform duration-300 ${accordionOpen.shipping ? "rotate-180 text-[#222222]" : ""
                                             }`}
                                     />
                                 </button>
@@ -932,17 +1158,17 @@ const ProductDetailLarbis = ({
                                         >
                                             <div className="pt-4 pb-2 space-y-3 text-xs sm:text-sm text-neutral-600 leading-relaxed font-normal">
                                                 <div className="flex items-start gap-3">
-                                                    <Truck className="w-4 h-4 text-neutral-900 shrink-0 mt-0.5" />
+                                                    <Truck className="w-4 h-4 text-[#222222] shrink-0 mt-0.5" />
                                                     <p>{deliveryPolicy}</p>
                                                 </div>
                                                 <div className="flex items-start gap-3 pt-1">
-                                                    <RotateCcw className="w-4 h-4 text-neutral-900 shrink-0 mt-0.5" />
+                                                    <RotateCcw className="w-4 h-4 text-[#222222] shrink-0 mt-0.5" />
                                                     <p>
                                                         Cambios y devoluciones dentro de los 7 días calendario posteriores a la entrega con su empaque original sin abrir.
                                                     </p>
                                                 </div>
                                                 <div className="flex items-start gap-3 pt-1">
-                                                    <ShieldCheck className="w-4 h-4 text-neutral-900 shrink-0 mt-0.5" />
+                                                    <ShieldCheck className="w-4 h-4 text-[#222222] shrink-0 mt-0.5" />
                                                     <p>
                                                         Garantía oficial de 12 meses ante cualquier defecto de fabricación.
                                                     </p>
@@ -960,11 +1186,11 @@ const ProductDetailLarbis = ({
                                     onClick={() => toggleAccordion("specs")}
                                     className="w-full flex items-center justify-between text-left group cursor-pointer"
                                 >
-                                    <span className="text-sm sm:text-base font-bold text-neutral-900 group-hover:text-black">
+                                    <span className="text-sm sm:text-base font-bold text-[#222222] group-hover:text-[#222222]">
                                         Descargar ficha técnica
                                     </span>
                                     <ChevronDown
-                                        className={`w-5 h-5 text-neutral-500 transition-transform duration-300 ${accordionOpen.specs ? "rotate-180 text-black" : ""
+                                        className={`w-5 h-5 text-neutral-500 transition-transform duration-300 ${accordionOpen.specs ? "rotate-180 text-[#222222]" : ""
                                             }`}
                                     />
                                 </button>
@@ -986,7 +1212,7 @@ const ProductDetailLarbis = ({
                                                             href={`/storage/images/item/${pdf.url || pdf}`}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            className="flex items-center justify-between p-3 rounded-lg bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 transition-colors text-xs sm:text-sm font-semibold text-neutral-900"
+                                                            className="flex items-center justify-between p-3 rounded-lg bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 transition-colors text-xs sm:text-sm font-semibold text-[#222222]"
                                                         >
                                                             <div className="flex items-center gap-2.5">
                                                                 <FileText className="w-4 h-4 text-red-500 shrink-0" />
@@ -1007,10 +1233,11 @@ const ProductDetailLarbis = ({
                                                                 text: "Descarga iniciada para el manual y especificaciones técnicas oficiales.",
                                                                 icon: "info",
                                                                 timer: 2000,
+                                                                confirmButtonColor: "#222222",
                                                                 showConfirmButton: false,
                                                             });
                                                         }}
-                                                        className="flex items-center justify-between p-3 rounded-lg bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 transition-colors text-xs sm:text-sm font-semibold text-neutral-900"
+                                                        className="flex items-center justify-between p-3 rounded-lg bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 transition-colors text-xs sm:text-sm font-semibold text-[#222222]"
                                                     >
                                                         <div className="flex items-center gap-2.5">
                                                             <FileText className="w-4 h-4 text-red-500 shrink-0" />
@@ -1026,6 +1253,7 @@ const ProductDetailLarbis = ({
                             </div>
                         </div>
                     </div>
+                    
                 </article>
             </div>
 

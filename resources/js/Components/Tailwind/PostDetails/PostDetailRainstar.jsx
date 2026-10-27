@@ -107,7 +107,7 @@ export default function PostDetailRainstar({ item, data }) {
     return (
         <article
             id={data?.element_id || null}
-            className="min-h-screen bg-white font-sans text-neutral-dark py-16 md:py-24"
+            className="min-h-screen bg-white font-sans text-neutral-dark pt-28 sm:pt-36 md:pt-40 lg:pt-44 pb-16 md:pb-24"
             itemScope
             itemType="https://schema.org/BlogPosting"
         >

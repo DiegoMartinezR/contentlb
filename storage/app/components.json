@@ -4112,6 +4112,18 @@
           "class_title",
           "class_button"
         ]
+      },
+      {
+        "id": "Bannerb2b",
+        "name": "Banner B2B (3 Imágenes)",
+        "image": "banner-simple.png",
+        "data": [
+          "title",
+          "button_link",
+          "class_section",
+          "class_container",
+          "class_title"
+        ]
       }
     ]
   },
@@ -4612,6 +4624,19 @@
             "features"
           ]
         }
+      },
+      {
+        "id": "ProductDetailReview",
+        "name": "Reseñas de Producto (Desglose y Calificaciones)",
+        "image": "product-detail-rainstar.png",
+        "data": [
+          "title",
+          "class"
+        ],
+        "using": {
+          "model": "Item",
+          "limit": 1
+        }
       }
     ]
   },
@@ -4967,6 +4992,28 @@
           "address",
           "phone_contact",
           "location",
+          "mundoweb_leads_api_key"
+        ]
+      },
+      {
+        "id": "ContactLarbis",
+        "name": "ContactLarbis",
+        "data": [
+          "redirect",
+          "class_section",
+          "title",
+          "description",
+          "class_form_container",
+          "class_title",
+          "class_description",
+          "class_button_form"
+        ],
+        "generals": [
+          "email_contact",
+          "address",
+          "phone_contact",
+          "location",
+          "schedule",
           "mundoweb_leads_api_key"
         ]
       },
@@ -7891,6 +7938,50 @@
         ],
         "using": {
           "model": "Sector"
+        }
+      }
+    ]
+  },
+  {
+    "id": "b2bproduct",
+    "icon": "mdi mdi-cube-send",
+    "name": "Productos B2B",
+    "options": [
+      {
+        "id": "ProductB2BLarbis",
+        "name": "Productos B2B Larbis",
+        "image": "product-b2b-larbis.png",
+        "data": [
+          "class_section",
+          "title",
+          "description"
+        ],
+        "generals": [
+          "whatsapp_advisors",
+          "phone_contact"
+        ],
+        "using": {
+          "model": "B2bProduct"
+        }
+      },
+      {
+        "id": "B2bBannerProductLarbis",
+        "name": "Banners B2B con Productos Larbis",
+        "image": "b2b-banner-product-larbis.png",
+        "data": [
+          "class_section",
+          "title",
+          "description"
+        ],
+        "generals": [
+          "whatsapp_advisors",
+          "phone_contact"
+        ],
+        "using": {
+          "model": "B2bBanner",
+          "with": [
+            "items"
+          ]
         }
       }
     ]

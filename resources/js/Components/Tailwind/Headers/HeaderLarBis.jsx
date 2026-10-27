@@ -54,6 +54,7 @@ const HeaderLarBis = ({
     const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
     const [activeCategory, setActiveCategory] = useState(null);
     const megaMenuRef = useRef(null);
+    const tiendaBtnRef = useRef(null);
     const tiendaSwiperRef = useRef(null);
     const [canSlidePrev, setCanSlidePrev] = useState(false);
     const [canSlideNext, setCanSlideNext] = useState(false);
@@ -63,6 +64,7 @@ const HeaderLarBis = ({
     const [ofertasTags, setOfertasTags] = useState([]);
     const [activeOfertasTag, setActiveOfertasTag] = useState(null);
     const ofertasMegaMenuRef = useRef(null);
+    const ofertasBtnRef = useRef(null);
 
     // Categorías desde items prop o lista por defecto si está vacío
     const categoriesList = Array.isArray(items) && items.length > 0
@@ -337,10 +339,18 @@ const HeaderLarBis = ({
             ) {
                 setSearchOpen(false);
             }
-            if (megaMenuRef.current && !megaMenuRef.current.contains(event.target)) {
+            if (
+                megaMenuRef.current &&
+                !megaMenuRef.current.contains(event.target) &&
+                (!tiendaBtnRef.current || !tiendaBtnRef.current.contains(event.target))
+            ) {
                 setIsMegaMenuOpen(false);
             }
-            if (ofertasMegaMenuRef.current && !ofertasMegaMenuRef.current.contains(event.target)) {
+            if (
+                ofertasMegaMenuRef.current &&
+                !ofertasMegaMenuRef.current.contains(event.target) &&
+                (!ofertasBtnRef.current || !ofertasBtnRef.current.contains(event.target))
+            ) {
                 setIsOfertasMegaMenuOpen(false);
             }
         }
@@ -402,7 +412,10 @@ const HeaderLarBis = ({
     const highlightMatch = (text, query) => {
         if (!query || !query.trim()) {
             return (
-                <span style={{ fontFamily: "'Epilogue', sans-serif" }} className="font-normal text-neutral-600 text-[14px] sm:text-[15px]">
+                <span
+                    style={{ fontFamily: "'Epilogue', sans-serif" }}
+                    className="block truncate font-normal text-neutral-600 text-[14px] sm:text-[15px] w-full"
+                >
                     {text}
                 </span>
             );
@@ -413,7 +426,10 @@ const HeaderLarBis = ({
         const parts = text.split(regex);
 
         return (
-            <span style={{ fontFamily: "'Epilogue', sans-serif" }} className="text-[14px] sm:text-[15px] leading-snug">
+            <span
+                style={{ fontFamily: "'Epilogue', sans-serif" }}
+                className="block truncate text-[14px] sm:text-[15px] leading-snug w-full"
+            >
                 {parts.map((part, index) => {
                     const isMatch = part.toLowerCase() === cleanQuery.toLowerCase();
                     return isMatch ? (
@@ -637,15 +653,15 @@ const HeaderLarBis = ({
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -24 }}
                             transition={{ duration: 0.44, ease: "easeOut" }}
-                            className="absolute inset-0 bg-white z-[120] flex items-center shadow-xs border-b border-[#E5E5E2]"
+                            className="absolute inset-0 bg-white z-[120] flex items-center shadow-xs"
                         >
                             <div className="w-full max-w-[2000px] mx-auto px-[5%] flex items-center justify-between gap-3 sm:gap-4">
                                 {/* Icono de búsqueda a la izquierda */}
                                 <Search size={22} className="text-gray-400 shrink-0 select-none" strokeWidth={1.8} />
 
-                                {/* Formulario e Input con borde pill según la imagen de referencia */}
+                                {/* Formulario e Input sin borde */}
                                 <form onSubmit={handleSearchSubmit} className="flex-1 flex items-center">
-                                    <div className="w-full rounded-full border-2 border-gray-300 transition-colors bg-white">
+                                    <div className="w-full bg-transparent">
                                         <input
                                             ref={searchInputRef}
                                             type="text"
@@ -653,7 +669,7 @@ const HeaderLarBis = ({
                                             onChange={(e) => handleSearchChange(e.target.value)}
                                             placeholder="Buscar productos, marcas y más..."
                                             style={{ fontFamily: "'Epilogue', sans-serif" }}
-                                            className="w-full py-2 sm:py-3 px-5 sm:px-6 bg-transparent text-[15px] sm:text-[16px] font-semibold text-black placeholder:text-gray-400 focus:outline-none border-0 shadow-none rounded-full"
+                                            className="w-full py-2 sm:py-3 px-3 sm:px-4 bg-transparent text-[15px] sm:text-[16px] font-semibold text-black placeholder:text-gray-400 focus:outline-none border-0 shadow-none"
                                         />
                                     </div>
                                 </form>
@@ -679,10 +695,6 @@ const HeaderLarBis = ({
                 <div className="max-w-[1450px] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-6 relative">
                     {/* Brand Logo */}
                     <a href="/"
-                        onMouseEnter={() => {
-                            setIsMegaMenuOpen(false);
-                            setIsOfertasMegaMenuOpen(false);
-                        }}
                         className="flex items-center shrink-0"
                     >
                         <img
@@ -700,31 +712,25 @@ const HeaderLarBis = ({
                     {/* Desktop Navigation Links */}
                     <nav className={`hidden lg:flex items-center gap-8 font-semibold text-xl tracking-tight ${isHeaderScrolled ? "text-neutral-dark" : "text-white"
                         }`}>
-                        {/* Ofertas (con Megamenu desplegable solo si hay tags con switch menu activo) */}
+                        {/* Ofertas (con Megamenu desplegable solo si hay tags con switch menu activo al hacer clic) */}
                         {ofertasTags && ofertasTags.length > 0 ? (
                             <div
-                                className="relative flex items-center gap-1 cursor-pointer hover:opacity-90 transition-opacity py-1"
-                                onMouseEnter={() => {
-                                    setIsOfertasMegaMenuOpen(true);
+                                ref={ofertasBtnRef}
+                                onClick={() => {
+                                    setIsOfertasMegaMenuOpen(!isOfertasMegaMenuOpen);
                                     setIsMegaMenuOpen(false);
                                     setSearchOpen(false);
                                 }}
+                                className="relative flex items-center gap-1 cursor-pointer hover:opacity-90 transition-opacity py-1 select-none"
                             >
-                                <a
-                                    href="/tienda?offer=true"
-                                    className={`relative pb-1 ${isOfertasMegaMenuOpen ? "font-semibold border-b-2 border-current" : ""
+                                <span
+                                    className={`relative select-none ${isOfertasMegaMenuOpen ? "font-semibold border-b-2 border-current" : ""
                                         }`}
                                 >
                                     Ofertas
-                                </a>
+                                </span>
                                 <ChevronDown
                                     size={16}
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        setIsOfertasMegaMenuOpen(!isOfertasMegaMenuOpen);
-                                        setIsMegaMenuOpen(false);
-                                        setSearchOpen(false);
-                                    }}
                                     className={`transition-transform duration-300 ${isOfertasMegaMenuOpen ? "rotate-180" : ""
                                         } ${isHeaderScrolled ? "text-gray-500" : "text-white/80"}`}
                                 />
@@ -732,25 +738,16 @@ const HeaderLarBis = ({
                         ) : (
                             <a
                                 href="/tienda?offer=true"
-                                onMouseEnter={() => {
-                                    setIsOfertasMegaMenuOpen(false);
-                                    setIsMegaMenuOpen(false);
-                                    setSearchOpen(false);
-                                }}
                                 className="relative hover:opacity-80 transition-opacity py-1"
                             >
                                 Ofertas
                             </a>
                         )}
 
-                        {/* Tienda con Megamenu (Sin enlace directo al hacer clic) */}
+                        {/* Tienda con Megamenu (Se abre al hacer clic en el texto o chevron) */}
                         <div
-                            className="relative flex items-center gap-1 cursor-pointer hover:opacity-90 transition-opacity py-1"
-                            onMouseEnter={() => {
-                                setIsMegaMenuOpen(true);
-                                setIsOfertasMegaMenuOpen(false);
-                                setSearchOpen(false);
-                            }}
+                            ref={tiendaBtnRef}
+                            className="relative flex items-center gap-1 cursor-pointer hover:opacity-90 transition-opacity py-1 select-none"
                             onClick={() => {
                                 setIsMegaMenuOpen(!isMegaMenuOpen);
                                 setIsOfertasMegaMenuOpen(false);
@@ -758,7 +755,7 @@ const HeaderLarBis = ({
                             }}
                         >
                             <span
-                                className={`relative pb-1 select-none ${isMegaMenuOpen ? "font-semibold border-b-2 border-current" : ""
+                                className={`relative select-none ${isMegaMenuOpen ? "font-semibold border-b-2 border-current" : ""
                                     }`}
                             >
                                 Tienda
@@ -771,10 +768,6 @@ const HeaderLarBis = ({
                         </div>
 
                         <div
-                            onMouseEnter={() => {
-                                setIsMegaMenuOpen(false);
-                                setIsOfertasMegaMenuOpen(false);
-                            }}
                             className="relative group flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity"
                         >
                             <a href="/explorar">Explorar</a>
@@ -782,10 +775,6 @@ const HeaderLarBis = ({
                         </div>
                         {/* Soporte con Dropdown Modal */}
                         <div
-                            onMouseEnter={() => {
-                                setIsMegaMenuOpen(false);
-                                setIsOfertasMegaMenuOpen(false);
-                            }}
                             className="relative group py-2"
                         >
                             <div className="flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity">
@@ -1012,10 +1001,9 @@ const HeaderLarBis = ({
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: 4 }}
                             transition={{ duration: 0.15, ease: "easeOut" }}
-                            onMouseLeave={() => setIsOfertasMegaMenuOpen(false)}
                             className="absolute left-0 right-0 top-full w-full bg-[#F9F9F7] border-t border-b border-[#E5E5E2] shadow-[0_25px_50px_-12px_rgba(0,0,0,0.08)] z-[150] text-neutral-dark"
                         >
-                            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+                            <div className="max-w-[2000px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
                                 {/* Borde interno del megamenu según diseño de referencia */}
                                 <div className="p-6 sm:p-8 lg:p-10">
                                     <div className="grid grid-cols-12 gap-8 lg:gap-12 items-start">
@@ -1062,7 +1050,7 @@ const HeaderLarBis = ({
                                         </div>
 
                                         {/* Panel Derecho: Tarjetas dinámicas de los Tags con menu activo (máximo 3) */}
-                                        <div className="col-span-12 md:col-span-9 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6 lg:gap-7">
+                                        <div className="col-span-12 md:col-span-9 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6 lg:gap-10">
                                             {ofertasTags.slice(0, 3).map((tag, idx) => {
                                                 const fallbackImages = [
                                                     "https://images.unsplash.com/photo-1585771724684-38269d6639fd?auto=format&fit=crop&w=800&q=80",
@@ -1092,7 +1080,7 @@ const HeaderLarBis = ({
                                                         key={tag.id || idx}
                                                         href={`/tienda?tag=${tag.id}`}
                                                         onClick={() => setIsOfertasMegaMenuOpen(false)}
-                                                        className="group relative rounded-[20px] overflow-hidden bg-neutral-100 shadow-sm flex flex-col justify-end aspect-[4/5] sm:aspect-[3/4] max-h-[380px] cursor-pointer"
+                                                        className="group relative rounded-[20px] overflow-hidden bg-neutral-100 shadow-sm flex flex-col justify-end aspect-[4/5] sm:aspect-[3/4] cursor-pointer"
                                                     >
                                                         {/* Imagen con animación scale al seleccionarse */}
                                                         <motion.img
@@ -1144,10 +1132,9 @@ const HeaderLarBis = ({
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: 4 }}
                             transition={{ duration: 0.15, ease: "easeOut" }}
-                            onMouseLeave={() => setIsMegaMenuOpen(false)}
                             className="absolute left-0 right-0 top-full w-full bg-[#F9F9F7] border-t border-b border-[#E5E5E2] shadow-[0_25px_50px_-12px_rgba(0,0,0,0.08)] z-[150] text-neutral-dark"
                         >
-                            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+                            <div className="max-w-[2000px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
                                 {/* Borde interno del megamenu según diseño de referencia */}
                                 <div className="p-6 sm:p-8 lg:p-10">
                                     <div className="grid grid-cols-12 gap-8 lg:gap-12 items-start">
@@ -1190,7 +1177,7 @@ const HeaderLarBis = ({
                                                 aria-label="Anterior"
                                                 onClick={() => tiendaSwiperRef.current?.slidePrev()}
                                                 disabled={!canSlidePrev}
-                                                className={`absolute -left-3 sm:-left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-gray-200/90 shadow-md flex items-center justify-center text-gray-500 hover:text-black hover:border-black hover:scale-105 active:scale-95 transition-all duration-200 ${!canSlidePrev ? "opacity-0 pointer-events-none" : "opacity-100"
+                                                className={`absolute -left-3 sm:-left-12 3xl:-left-14 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-10 sm:h-10 3xl:h-12 3xl:w-12 rounded-full bg-white border border-gray-200/90 shadow-md flex items-center justify-center text-gray-500 hover:text-black hover:border-black hover:scale-105 active:scale-95 transition-all duration-200 ${!canSlidePrev ? "opacity-0 pointer-events-none" : "opacity-100"
                                                     }`}
                                             >
                                                 <ChevronLeft size={20} strokeWidth={2} />
@@ -1212,7 +1199,7 @@ const HeaderLarBis = ({
                                                 breakpoints={{
                                                     480: { slidesPerView: 2, spaceBetween: 16 },
                                                     768: { slidesPerView: 2.5, spaceBetween: 20 },
-                                                    1024: { slidesPerView: 3, spaceBetween: 24 },
+                                                    1024: { slidesPerView: 3, spaceBetween: 40 },
                                                 }}
                                                 className="w-full !overflow-hidden rounded-[20px]"
                                             >
@@ -1239,7 +1226,7 @@ const HeaderLarBis = ({
                                                             <a
                                                                 href={`/tienda?category=${currentCategory?.slug || ""}&subcategory=${sub.slug}`}
                                                                 onClick={() => setIsMegaMenuOpen(false)}
-                                                                className="group relative rounded-[20px] overflow-hidden bg-neutral-100 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-end aspect-[4/5] sm:aspect-[3/4] max-h-[380px] cursor-pointer w-full block"
+                                                                className="group relative rounded-[20px] overflow-hidden bg-neutral-100 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-end aspect-[4/5] sm:aspect-[3/4] cursor-pointer w-full"
                                                             >
                                                                 {/* Imagen con zoom suave */}
                                                                 <img
@@ -1276,7 +1263,7 @@ const HeaderLarBis = ({
                                                 aria-label="Siguiente"
                                                 onClick={() => tiendaSwiperRef.current?.slideNext()}
                                                 disabled={!canSlideNext}
-                                                className={`absolute -right-3 sm:-right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-gray-200/90 shadow-md flex items-center justify-center text-gray-500 hover:text-black hover:border-black hover:scale-105 active:scale-95 transition-all duration-200 ${!canSlideNext ? "opacity-0 pointer-events-none" : "opacity-100"
+                                                className={`absolute -right-3 sm:-right-12 3xl:-right-14  top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-10 sm:h-10 3xl:h-12 3xl:w-12 rounded-full bg-white border border-gray-200/90 shadow-md flex items-center justify-center text-gray-500 hover:text-black hover:border-black hover:scale-105 active:scale-95 transition-all duration-200 ${!canSlideNext ? "opacity-0 pointer-events-none" : "opacity-100"
                                                     }`}
                                             >
                                                 <ChevronRight size={20} strokeWidth={2} />
@@ -1298,14 +1285,14 @@ const HeaderLarBis = ({
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: 8 }}
                             transition={{ duration: 0.18, ease: "easeOut" }}
-                            className="absolute left-0 right-0 top-full w-full bg-[#F9F9F7] border-t border-b border-[#E5E5E2] shadow-[0_25px_50px_-12px_rgba(0,0,0,0.12)] z-[115] text-neutral-dark max-h-[85vh] overflow-y-auto"
+                            className="absolute left-0 right-0 top-full w-full bg-white shadow-[0_25px_50px_-12px_rgba(0,0,0,0.12)] z-[115] text-neutral-dark max-h-[85vh] overflow-y-auto"
                         >
-                            <div className="w-full max-w-[2000px] mx-auto px-[5%] min-[1600px]:px-[8%] py-6 sm:py-8">
-                                {/* Cuadro de Sugerencias y Tipo de Producto */}
-                                <div className="border border-[#E5E5E2] p-6 sm:p-8 lg:p-10 rounded-2xl bg-white shadow-xs">
+                            <div className="w-full max-w-[2000px] mx-auto px-[3%] min-[1600px]:px-[5%] py-6 sm:py-8">
+                                {/* Cuadro de Sugerencias y Tipo de Producto sin borde y fondo blanco */}
+                                <div className="bg-white">
                                     <div className="grid grid-cols-12 gap-8 lg:gap-12 items-start">
                                         {/* Columna Izquierda: Bloque Único de Sugerencias dinámicas con coincidencia en Epilogue Semibold */}
-                                        <div className="col-span-12 md:col-span-4 lg:col-span-3 space-y-6">
+                                        <div className="col-span-12 md:col-span-3 lg:col-span-2 space-y-4">
                                             <div>
                                                 <h4
                                                     style={{ fontFamily: "'Epilogue', sans-serif" }}
@@ -1313,14 +1300,14 @@ const HeaderLarBis = ({
                                                 >
                                                     Sugerencias
                                                 </h4>
-                                                <div className="border-b border-gray-200 mt-2 mb-3.5 w-full" />
-                                                <div className="flex flex-col space-y-2.5">
+                                                <div className="flex flex-col space-y-2.5 min-w-0 w-full mt-3">
                                                     {dynamicSuggestions && dynamicSuggestions.length > 0 ? (
                                                         dynamicSuggestions.map((item, idx) => (
                                                             <div
                                                                 key={idx}
                                                                 onClick={() => handleSelectSuggestion(item)}
-                                                                className="cursor-pointer group flex items-center py-1 hover:translate-x-1 transition-transform"
+                                                                title={item}
+                                                                className="cursor-pointer group flex items-center py-1 hover:translate-x-1 transition-transform min-w-0 w-full"
                                                             >
                                                                 {highlightMatch(item, search)}
                                                             </div>
@@ -1335,7 +1322,7 @@ const HeaderLarBis = ({
                                         </div>
 
                                         {/* Columna Derecha: Tipo de Producto con CardProductSearchLarBis */}
-                                        <div className="col-span-12 md:col-span-8 lg:col-span-9">
+                                        <div className="col-span-12 md:col-span-9 lg:col-span-10">
                                             <div className="flex items-center justify-between mb-5">
                                                 <h3
                                                     style={{ fontFamily: "'Epilogue', sans-serif" }}

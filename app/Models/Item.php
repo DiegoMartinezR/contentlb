@@ -216,6 +216,11 @@ class Item extends Model
         return $this->hasMany(ItemFeature::class);
     }
 
+    public function comments()
+    {
+        return $this->hasMany(Comment::class, 'item_id');
+    }
+
     /**
      * Amenidades de la habitación (relación muchos a muchos)
      */

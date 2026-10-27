@@ -40,6 +40,7 @@ const Carrusel = React.lazy(() => import("./Components/Tailwind/Carrusel"));
 const Faq = React.lazy(() => import("./Components/Tailwind/Faq"));
 const PostDetail = React.lazy(() => import("./Components/Tailwind/PostDetail"));
 const Blog = React.lazy(() => import("./Components/Tailwind/Blog"));
+const B2bProduct = React.lazy(() => import("./Components/Tailwind/B2bProduct"));
 const Innovation = React.lazy(() => import("./Components/Tailwind/Innovation"));
 const Service = React.lazy(() => import("./Components/Tailwind/Service"));
 const Sector = React.lazy(() => import("./Components/Tailwind/Sector"));
@@ -650,6 +651,17 @@ const System = ({
                         which={value}
                         data={dataWithElementId}
                         items={getItems(itemsId)}
+                    />,
+                );
+            case "b2bproduct":
+            case "b2b_product":
+            case "b2bproducts":
+                return wrapWithAnimation(
+                    <B2bProduct
+                        which={value}
+                        data={dataWithElementId}
+                        items={getItems(itemsId)}
+                        generals={generals}
                     />,
                 );
             case "service":

@@ -21,7 +21,7 @@ class BannerController extends BasicController
 {
     public $model = Banner::class;
     public $reactView = 'Admin/Banners';
-    public $imageFields = ['background', 'image'];
+    public $imageFields = ['background', 'image', 'image_right'];
     public $softDeletion = false;
 
     public function setReactViewProperties(Request $request)

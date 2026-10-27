@@ -286,7 +286,7 @@ export default function PostDetailRhino({ item, data, generals = [] }) {
                             prose-img:rounded-3xl prose-img:border prose-img:border-white/10 prose-img:shadow-2xl prose-img:my-8
                             prose-hr:border-white/10 prose-hr:my-10
                             prose-ul:text-white/80 prose-ol:text-white/80 prose-li:mb-2
-                            [&_img]:w-full"
+                            [&_img]:max-w-full [&_img]:h-auto"
                         dangerouslySetInnerHTML={{ __html: item.description }}
                         itemProp="articleBody"
                     />

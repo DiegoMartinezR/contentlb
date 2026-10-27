@@ -105,6 +105,26 @@ const BlogMicjc = ({
         return `/storage/images/post/${post.image}`;
     };
 
+    // Helper para convertir hex a rgba con opacidad
+    const hexToRgba = (hex, opacity = 1) => {
+        if (!hex) return `rgba(164, 125, 68, ${opacity})`;
+        let c = String(hex).replace("#", "").trim();
+        if (c.length === 3) {
+            c = c.split("").map((x) => x + x).join("");
+        }
+        const num = parseInt(c, 16);
+        if (isNaN(num)) return `rgba(164, 125, 68, ${opacity})`;
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+    };
+
+    // Helper para generar el color de fondo del badge a partir del color de la categoría (sin degradado)
+    const getCategoryBadgeBg = (color) => {
+        return hexToRgba(color, 0.16);
+    };
+
     // Posts de respaldo para asegurar siempre alta fidelidad idéntica al diseño si faltan posts en la DB
     const fallbackPosts = [
         {
@@ -376,62 +396,83 @@ const BlogMicjc = ({
                     ) : (
                         /* Grilla de Artículos */
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 pt-4">
-                            {gridPosts.map((post, index) => (
-                                <motion.div
-                                    key={post.id || `grid-${index}`}
-                                    variants={itemVariants}
-                                    className="h-full"
-                                >
-                                    <article className="h-full flex flex-col">
-                                        <a
-                                            href={`/post/${post.slug || ""}`}
-                                            className="group flex flex-col h-full bg-[#F8F3E8] rounded-2xl overflow-hidden border border-gray-100 shadow-xs hover:shadow-md transition-all duration-300"
-                                        >
-                                            {/* Imagen del post */}
-                                            <div className="relative aspect-[16/10] overflow-hidden bg-neutral-100">
-                                                <img
-                                                    src={getPostImageUrl(post)}
-                                                    alt={post.title || post.name}
-                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-                                                    onError={(e) => {
-                                                        e.target.onerror = null;
-                                                        e.target.src = "/assets/img/noimage/no_img.jpg";
-                                                    }}
-                                                />
-                                            </div>
+                            {gridPosts.map((post, index) => {
+                                const cardBg = post?.category?.background_color || "#F8F3E8";
+                                const catColor = post?.category?.text_color || "#A47D44";
 
-                                            {/* Contenido */}
-                                            <div className="p-6 flex flex-col flex-1 justify-between">
-                                                <div>
-                                                    {/* Badge de categoría */}
-                                                    <div className="mb-3">
-                                                        <span className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-full bg-[#ECDFC7] border border-gray-200/80 text-sm font-semibold text-gray-800">
-                                                            <span className="w-3 h-3 rounded-full bg-[#A47D44] shrink-0" />
-                                                            <span>{post?.category?.name || "Categoría"}</span>
-                                                        </span>
+                                return (
+                                    <motion.div
+                                        key={post.id || `grid-${index}`}
+                                        variants={itemVariants}
+                                        className="h-full"
+                                    >
+                                        <article className="h-full flex flex-col">
+                                            <a
+                                                href={`/post/${post.slug || ""}`}
+                                                style={{ backgroundColor: cardBg }}
+                                                className="group flex flex-col h-full rounded-2xl overflow-hidden border border-gray-100/90 shadow-xs hover:shadow-md transition-all duration-300"
+                                            >
+                                                {/* Imagen del post */}
+                                                <div className="relative aspect-[16/10] overflow-hidden bg-neutral-100">
+                                                    <img
+                                                        src={getPostImageUrl(post)}
+                                                        alt={post.title || post.name}
+                                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
+                                                        onError={(e) => {
+                                                            e.target.onerror = null;
+                                                            e.target.src = "/assets/img/noimage/no_img.jpg";
+                                                        }}
+                                                    />
+                                                </div>
+
+                                                {/* Contenido */}
+                                                <div className="p-6 flex flex-col flex-1 justify-between">
+                                                    <div>
+                                                        {/* Badge de categoría sin borde ni degradado, con fondo derivado del color configurado */}
+                                                        <div className="mb-3">
+                                                            <span
+                                                                style={{
+                                                                    backgroundColor: getCategoryBadgeBg(catColor),
+                                                                    color: catColor,
+                                                                }}
+                                                                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-full text-sm font-semibold"
+                                                            >
+                                                                <span
+                                                                    style={{ backgroundColor: catColor }}
+                                                                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                                                                />
+                                                                <span>{post?.category?.name || "Categoría"}</span>
+                                                            </span>
+                                                        </div>
+
+                                                        {/* Título en #222222 */}
+                                                        <h4
+                                                            style={{ color: "#222222" }}
+                                                            className="text-lg lg:text-2xl font-bold line-clamp-2 leading-snug mb-2 group-hover:opacity-85 transition-opacity"
+                                                        >
+                                                            {post.title || post.name}
+                                                        </h4>
+
+                                                        {/* Resumen en #222222 */}
+                                                        <p
+                                                            style={{ color: "#222222" }}
+                                                            className="text-sm lg:text-base line-clamp-2 leading-relaxed opacity-90"
+                                                        >
+                                                            {extractText(post.extract || post.summary || post.description || "", 120)}
+                                                        </p>
                                                     </div>
 
-                                                    {/* Título */}
-                                                    <h4 className="text-lg lg:text-2xl font-bold text-gray-900 group-hover:text-primary transition-colors line-clamp-2 leading-snug mb-2">
-                                                        {post.title || post.name}
-                                                    </h4>
-
-                                                    {/* Resumen */}
-                                                    <p className="text-sm lg:text-base text-[#222222] line-clamp-2 leading-relaxed">
-                                                        {extractText(post.extract || post.summary || post.description || "", 120)}
-                                                    </p>
+                                                    {/* Meta inferior */}
+                                                    <div className="mt-5 pt-4 border-t border-black/5 flex items-center justify-between text-xs text-gray-500 font-medium">
+                                                        <span>{formatShortDate(post.created_at || post.post_date)}</span>
+                                                        <span>{calculateReadTime(post.description || post.content)}</span>
+                                                    </div>
                                                 </div>
-
-                                                {/* Meta inferior */}
-                                                <div className="mt-5 pt-4 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500 font-medium">
-                                                    <span>{formatShortDate(post.created_at || post.post_date)}</span>
-                                                    <span>{calculateReadTime(post.description || post.content)}</span>
-                                                </div>
-                                            </div>
-                                        </a>
-                                    </article>
-                                </motion.div>
-                            ))}
+                                            </a>
+                                        </article>
+                                    </motion.div>
+                                );
+                            })}
                         </div>
                     )}
 
@@ -441,7 +482,7 @@ const BlogMicjc = ({
                             <button
                                 onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
                                 disabled={currentPage === 1}
-                                className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:border-gray-400 hover:text-black transition-colors"
+                                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:border-gray-400 hover:text-black transition-colors"
                                 aria-label="Página anterior"
                             >
                                 <ChevronLeft size={18} />
@@ -459,7 +500,7 @@ const BlogMicjc = ({
                                             <button
                                                 key={pageNumber}
                                                 onClick={() => setCurrentPage(pageNumber)}
-                                                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl text-sm font-semibold transition-all ${currentPage === pageNumber
+                                                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full text-sm font-semibold transition-all ${currentPage === pageNumber
                                                     ? "bg-black text-white shadow-xs"
                                                     : "border border-gray-200 text-gray-700 hover:border-gray-400 hover:text-black"
                                                     }`}
@@ -484,7 +525,7 @@ const BlogMicjc = ({
                             <button
                                 onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
                                 disabled={currentPage === totalPages}
-                                className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:border-gray-400 hover:text-black transition-colors"
+                                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center border border-gray-200 text-gray-600 disabled:opacity-40 disabled:cursor-not-allowed hover:border-gray-400 hover:text-black transition-colors"
                                 aria-label="Página siguiente"
                             >
                                 <ChevronRight size={18} />

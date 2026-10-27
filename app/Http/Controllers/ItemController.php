@@ -1017,7 +1017,7 @@ class ItemController extends BasicController
             }
 
             // ── Prioridad 3: Filtro dinámico (category / brand / etc.) ────────
-            if ($relatedItems->isEmpty()) {
+            if ($relatedItems->isEmpty() && !in_array($filter, ['none', 'manual_or_group', 'manual'])) {
                 $query = Item::where('id', '!=', $product->id)
                     ->where('status', true)
                     ->where('visible', true)

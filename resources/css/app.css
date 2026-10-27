@@ -188,4 +188,72 @@ html::-webkit-scrollbar-thumb:hover {
     scrollbar-color: rgba(255, 255, 255, 0.65) rgba(255, 255, 255, 0.1);
 }
 
+/* ==========================================================================
+   Alineación y Centrado de Imágenes en Detalle de Posts / Artículos
+   ========================================================================== */
+.prose p[style*="text-align: center"],
+.prose p[style*="text-align:center"],
+.prose div[style*="text-align: center"],
+.prose div[style*="text-align:center"],
+.prose figure[style*="text-align: center"],
+.prose figure[style*="text-align:center"],
+.prose .text-center {
+    text-align: center !important;
+}
+
+.prose p[style*="text-align: center"] img,
+.prose p[style*="text-align:center"] img,
+.prose div[style*="text-align: center"] img,
+.prose div[style*="text-align:center"] img,
+.prose figure[style*="text-align: center"] img,
+.prose figure[style*="text-align:center"] img,
+.prose [align="center"] img,
+.prose center img,
+.prose .text-center img,
+.prose img[style*="margin-left: auto"],
+.prose img[style*="margin-right: auto"],
+.prose img[style*="margin: auto"],
+.prose img[style*="margin:auto"],
+.ql-editor p[style*="text-align: center"] img,
+.ql-editor p[style*="text-align:center"] img,
+.ql-editor div[style*="text-align: center"] img,
+.ql-editor div[style*="text-align:center"] img,
+.ql-editor [align="center"] img,
+.ql-editor center img,
+.ql-editor img[style*="margin-left: auto"],
+.ql-editor img[style*="margin-right: auto"],
+.ql-editor img[style*="margin: auto"],
+.ql-editor img[style*="margin:auto"] {
+    display: block !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    float: none !important;
+}
+
+.prose img[style*="float: left"],
+.prose img[style*="float:left"],
+.prose img[align="left"],
+.ql-editor img[style*="float: left"],
+.ql-editor img[style*="float:left"],
+.ql-editor img[align="left"] {
+    float: left !important;
+    margin-right: 1.5rem !important;
+    margin-bottom: 1rem !important;
+    margin-top: 0.5rem !important;
+    display: inline-block !important;
+}
+
+.prose img[style*="float: right"],
+.prose img[style*="float:right"],
+.prose img[align="right"],
+.ql-editor img[style*="float: right"],
+.ql-editor img[style*="float:right"],
+.ql-editor img[align="right"] {
+    float: right !important;
+    margin-left: 1.5rem !important;
+    margin-bottom: 1rem !important;
+    margin-top: 0.5rem !important;
+    display: inline-block !important;
+}
+
 

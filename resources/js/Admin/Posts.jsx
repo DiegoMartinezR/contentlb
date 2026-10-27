@@ -7,6 +7,7 @@ import BasicEditing from '../Components/Adminto/Basic/BasicEditing';
 import ImageFormGroup from '../Components/Adminto/form/ImageFormGroup';
 import InputFormGroup from '../Components/Adminto/form/InputFormGroup';
 import QuillFormGroup from '../Components/Adminto/form/QuillFormGroup';
+import CKEditor4FormGroup from '../Components/Adminto/form/CKEditor4FormGroup';
 import SelectAPIFormGroup from '../Components/Adminto/form/SelectAPIFormGroup';
 
 import Modal from '../Components/Adminto/Modal';
@@ -61,7 +62,13 @@ const Posts = ({ details }) => {
     idRef.current.value = data?.id ?? ''
     nameRef.current.value = data?.name ?? ''
     SetSelectValue(categoryRef.current, data?.category?.id, data?.category?.name);
-    descriptionRef.editor.root.innerHTML = data?.description ?? ''
+    if (descriptionRef.editor?.setData) {
+      descriptionRef.editor.setData(data?.description ?? '')
+    } else if (descriptionRef.editor?.root) {
+      descriptionRef.editor.root.innerHTML = data?.description ?? ''
+    } else if (descriptionRef.current) {
+      descriptionRef.current.value = data?.description ?? ''
+    }
     imageRef.image.src = data?.image ? `/storage/images/post/${data.image}` : ''
     imageRef.current.value = null
     SetSelectValue(tagsRef.current, data?.tags ?? [], 'id', 'name')
@@ -86,12 +93,14 @@ const Posts = ({ details }) => {
   const onModalSubmit = async (e) => {
     e.preventDefault()
 
+    const contentValue = descriptionRef.editor?.getData ? descriptionRef.editor.getData() : (descriptionRef.current?.value || '')
+
     const request = {
       id: idRef.current.value || undefined,
       name: nameRef.current.value,
       category_id: categoryRef.current.value,
-      summary: html2string(descriptionRef.current.value),
-      description: descriptionRef.current.value,
+      summary: html2string(contentValue),
+      description: contentValue,
       tags: $(tagsRef.current).val(),
       post_date: postDateRef.current.value,
       author: authorRef.current.value,
@@ -337,7 +346,7 @@ const Posts = ({ details }) => {
                       <div className="row">
                         {Fillable.has('posts','description') && (
                           <div className="col-12">
-                            <QuillFormGroup eRef={descriptionRef} label='Contenido' required={isRequired('description')} height='1000px' />
+                            <CKEditor4FormGroup eRef={descriptionRef} label='Contenido' required={isRequired('description')} height={650} />
                           </div>
                         )}
                       </div>
