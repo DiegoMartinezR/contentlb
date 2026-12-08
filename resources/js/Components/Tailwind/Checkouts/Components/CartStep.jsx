@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Number2Currency, { CurrencySymbol } from "../../../../Utils/Number2Currency.jsx";
+import { getActiveCurrency, resolveItemPrices } from "../../../../Utils/PriceHelper";
 import ButtonPrimary from "./ButtonPrimary";
 import ButtonSecondary from "./ButtonSecondary";
 import CardItem from "./CardItem";
@@ -27,6 +28,7 @@ export default function CartStep({
     setAutomaticDiscounts,
     automaticDiscountTotal,
     setAutomaticDiscountTotal,
+    setCartDiscountDetails,
     totalWithoutDiscounts,
     generals
 }) {
@@ -38,14 +40,37 @@ export default function CartStep({
     const [showPromotionModal, setShowPromotionModal] = useState(false);
     const [selectedPromotion, setSelectedPromotion] = useState(null);
     const [selectedProduct, setSelectedProduct] = useState(null);
+    const [cartItemsMap, setCartItemsMap] = useState({});
     
     const isCartEmpty = cart.length === 0;
+
+    const roundToTwoDecimals = (num) => {
+        const number = typeof num === 'string' ? parseFloat(num) : num;
+        return parseFloat((number || 0).toFixed(2));
+    };
+
+    const displayDiscounts = (automaticDiscounts && automaticDiscounts.length > 0)
+        ? automaticDiscounts
+        : appliedDiscounts;
+
+    const effectiveDiscountTotal = (automaticDiscountTotal !== undefined && automaticDiscountTotal !== null && automaticDiscountTotal > 0)
+        ? automaticDiscountTotal
+        : (totalDiscount || 0);
     
     // Apply discount rules when cart changes
+    const [activeCurrency, setActiveCurrency] = useState(() => getActiveCurrency());
+    useEffect(() => {
+        const handleCurrencyChange = (e) => {
+            if (e?.detail?.currency) {
+                setActiveCurrency(e.detail.currency);
+            }
+        };
+        window.addEventListener('currency-changed', handleCurrencyChange);
+        return () => window.removeEventListener('currency-changed', handleCurrencyChange);
+    }, []);
+
     useEffect(() => {
         const combosInCart = cart.filter(item => item.type === 'combo');
-        
-      
         
         if (cart.length > 0 && subTotal > 0) {
             applyDiscountRules();
@@ -60,7 +85,7 @@ export default function CartStep({
             if (setAutomaticDiscounts) setAutomaticDiscounts(emptyDiscounts);
             if (setAutomaticDiscountTotal) setAutomaticDiscountTotal(zeroDiscount);
         }
-    }, [cart, subTotal]);
+    }, [cart, subTotal, activeCurrency]);
 
     const applyDiscountRules = async () => {
         setIsLoadingDiscounts(true);
@@ -69,17 +94,26 @@ export default function CartStep({
             const totalQuantity = cart.reduce((sum, item) => sum + (item.quantity || 0), 0);
             const combosInCart = cart.filter(item => item.type === 'combo');
             
-          
-            
-            const result = await DiscountRulesRest.applyToCart(cart, totalWithoutDiscounts);
-            
-        
+            // El descuento se calcula sobre el subtotal de productos, NUNCA incluyendo el costo de envío
+            const regularTotal = cart.reduce((sum, item) => {
+                const prices = resolveItemPrices(item, activeCurrency);
+                return sum + (prices.price * (item.quantity || 1));
+            }, 0);
+            const result = await DiscountRulesRest.applyToCart(cart, regularTotal || subTotal, null, activeCurrency);
             
             if (result.success && result.data) {
                 const discounts = DiscountRulesRest.formatDiscounts(result.data.applied_discounts);
                 const discountAmount = result.data.total_discount || 0;
                 const freeItemsData = DiscountRulesRest.getFreeItems(result.data.applied_discounts);
                 
+                // Mapear cada item con sus descuentos correspondientes
+                const map = {};
+                (result.data.cart_items || []).forEach(ci => {
+                    const id = String(ci.item_id || ci.id);
+                    map[id] = ci;
+                });
+                setCartItemsMap(map);
+
                 // Extract promotion suggestions from applied discounts
                 const suggestions = [];
                 result.data.applied_discounts.forEach(discount => {
@@ -96,14 +130,10 @@ export default function CartStep({
                 // Update parent component state
                 if (setAutomaticDiscounts) setAutomaticDiscounts(discounts);
                 if (setAutomaticDiscountTotal) setAutomaticDiscountTotal(discountAmount);
-                
-                // IMPORTANTE: NO modificar el carrito aquí
-                // El servidor puede devolver cart_items modificados, pero no los usamos
-                // para actualizar el carrito del usuario
+                if (setCartDiscountDetails) setCartDiscountDetails(result.data);
                 
             } else {
-               
-                
+                setCartItemsMap({});
                 // No discounts applied or error
                 const emptyDiscounts = [];
                 const zeroDiscount = 0;
@@ -113,9 +143,11 @@ export default function CartStep({
                 setPromotionSuggestions([]);
                 if (setAutomaticDiscounts) setAutomaticDiscounts(emptyDiscounts);
                 if (setAutomaticDiscountTotal) setAutomaticDiscountTotal(zeroDiscount);
+                if (setCartDiscountDetails) setCartDiscountDetails(null);
             }
         } catch (error) {
             console.error('Error applying discount rules:', error);
+            setCartItemsMap({});
             const emptyDiscounts = [];
             const zeroDiscount = 0;
             setAppliedDiscounts(emptyDiscounts);
@@ -232,6 +264,7 @@ export default function CartStep({
                         <CardItem 
                             key={index} 
                             {...item} 
+                            discountData={cartItemsMap[String(item.item_id || item.id)]}
                             setCart={setCart}
                             categorias={categorias}
                             hasPromotion={hasPromotionAvailable(item.id)}
@@ -244,26 +277,89 @@ export default function CartStep({
             {/* Checkout Summary */}
             <div className="lg:col-span-2 bg-[#F7F9FB] rounded-xl shadow-lg p-4 md:p-6 h-max mt-4 md:mt-0">
                 <h3 className="text-xl md:text-2xl font-bold pb-4 md:pb-6">Resumen</h3>
-                <div className="space-y-3 md:space-y-4">
+                <div className="space-y-4">
+                    {/* Descuentos automáticos aplicados */}
+                    {isLoadingDiscounts && (
+                        <div className="flex justify-between items-center py-2">
+                            <span className="customtext-neutral-dark text-sm">Verificando descuentos...</span>
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
+                        </div>
+                    )}
+
+                    {!isLoadingDiscounts && displayDiscounts && displayDiscounts.length > 0 && (
+                        <div className="space-y-4 border-b pb-6">
+                            <div className="space-y-3">
+                                <div className="text-sm font-medium customtext-neutral-dark mb-2">
+                                    🎉 Descuentos automáticos aplicados:
+                                </div>
+                                {displayDiscounts.map((discount, index) => (
+                                    <div key={index} className="border-2 rounded-xl p-4">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex items-center gap-3 w-8/12">
+                                                <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center flex-shrink-0">
+                                                    <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
+                                                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                                                    </svg>
+                                                </div>
+                                                <div>
+                                                    <p className="customtext-neutral-dark font-semibold text-sm">
+                                                        {discount.name}
+                                                    </p>
+                                                    {discount.description && (
+                                                        <p className="customtext-neutral-dark text-xs mt-1">
+                                                            {discount.description}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div className="text-right w-4/12">
+                                                <span className="customtext-neutral-dark font-bold text-base">
+                                                    -{CurrencySymbol()}{Number2Currency(discount.amount)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Subtotal */}
                     <div className="flex justify-between">
-                        <span className="customtext-neutral-dark">Subtotal</span>
-                        <span className="font-semibold">{CurrencySymbol()}{Number2Currency(subTotal)}</span>
+                        <span>Subtotal:</span>
+                        <span className="font-semibold">{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(subTotal))}</span>
                     </div>
+
+                    {/* Descuentos totales */}
                     <div className="flex justify-between">
-                        <span className="customtext-neutral-dark">IGV ({Number(generals?.find(x => x.correlative === 'igv_checkout')?.description || 18)}%)</span>
-                        <span className="font-semibold">{CurrencySymbol()}{Number2Currency(igv)}</span>
+                        <span>Descuentos totales:</span>
+                        <span className="font-semibold">
+                            {effectiveDiscountTotal > 0 ? `-${CurrencySymbol()}${Number2Currency(roundToTwoDecimals(effectiveDiscountTotal))}` : `${CurrencySymbol()}0.00`}
+                        </span>
+                    </div>
+
+                    {/* Envío */}
+                    <div className="flex justify-between">
+                        <span>Envío:</span>
+                        <span className="font-semibold">
+                            {envio === 0 ? (
+                                <span className="customtext-neutral-dark">Gratis</span>
+                            ) : (
+                                `${CurrencySymbol()} ${Number2Currency(roundToTwoDecimals(envio))}`
+                            )}
+                        </span>
                     </div>
                     {
                         Number(generals?.find(x => x.correlative === 'importation_seguro')?.description) > 0 &&
                         <div className="flex justify-between">
-                            <span className="customtext-neutral-dark">Seguro ({Number(generals?.find(x => x.correlative === 'importation_seguro')?.description || 0).toFixed(2)}%)</span>
-                            <span className="font-semibold">{CurrencySymbol()}{Number2Currency(seguroImportacionTotal)}</span>
+                            <span>Seguro ({Number(generals?.find(x => x.correlative === 'importation_seguro')?.description || 0).toFixed(2)}%):</span>
+                            <span>{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(seguroImportacionTotal))}</span>
                         </div>
                     }
                     {
                         Number(generals?.find(x => x.correlative === 'importation_derecho_arancelario')?.description) > 0 &&
                         <div className="flex justify-between">
-                            <span className="customtext-neutral-dark">
+                            <span>
                                 Derecho arancelario
                                 {
                                     generals?.find(x => x.correlative === 'importation_derecho_arancelario_descripcion')?.description &&
@@ -272,70 +368,36 @@ export default function CartStep({
                                     </Tippy>
                                 }
                             </span>
-                            <span className="font-semibold">{CurrencySymbol()}{Number2Currency(derechoArancelarioTotal)}</span>
+                            <span>{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(derechoArancelarioTotal))}</span>
                         </div>
                     }
-                    <div className="flex justify-between">
-                        <span className="customtext-neutral-dark">Envío</span>
-                        <span className="font-semibold">{CurrencySymbol()}{Number2Currency(envio)}</span>
-                    </div>
-                    
-                    {/* Descuentos Automáticos */}
-                    {isLoadingDiscounts && (
-                        <div className="flex justify-between items-center">
-                            <span className="customtext-neutral-dark">Verificando descuentos...</span>
-                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div>
-                        </div>
-                    )}
-                    
-                    {!isLoadingDiscounts && appliedDiscounts.length > 0 && (
-                        <div className="space-y-2">
-                            <div className="text-xl md:text-2xl font-bold pb-4 md:pb-6  customtext-neutral-dark mb-2">
-                                🎉 Descuentos aplicados:
+
+                    {/* IGV */}
+                    {(() => {
+                        const rawIgv = generals?.find(x => x.correlative === 'igv_checkout')?.description ?? Global?.IGV_CHECKOUT;
+                        const igvRate = (rawIgv !== undefined && rawIgv !== null && rawIgv !== '') ? Number(rawIgv) : (Global?.IGV_RATE !== undefined ? Global.IGV_RATE : 18);
+                        const igvTypeDesc = generals?.find(x => x.correlative === 'igv_type')?.description ?? Global?.IGV_TYPE;
+                        const isAdded = igvTypeDesc === 'added';
+                        if (igvRate <= 0) return null;
+                        return (
+                            <div className="flex justify-between">
+                                <span>IGV ({igvRate}%{isAdded ? '' : ' incluido'}):</span>
+                                <span className="font-semibold">{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(igv))}</span>
                             </div>
-                            {appliedDiscounts.map((discount, index) => (
-                                <div key={index} className="flex justify-between text-sm">
-                                    <span className="customtext-neutral-dark">
-                                        {discount.name}
-                                        {discount.description && (
-                                            <span className="text-xs font-semibold block">
-                                                {discount.description}
-                                            </span>
-                                        )}
-                                    </span>
-                                    <span className="customtext-neutral-dark font-semibold">
-                                        -{CurrencySymbol()}{Number2Currency(discount.amount)}
-                                    </span>
-                                </div>
-                            ))}
-                            <div className="flex justify-between text-sm font-semibold customtext-neutral-dark pt-1">
-                                <span>Total descuentos:</span>
-                                <span>-{CurrencySymbol()}{Number2Currency(totalDiscount)}</span>
-                            </div>
-                        </div>
-                    )}
-                    
-                    {/* Productos gratuitos   <FreeItemsDisplay freeItems={freeItems} />*/}
-                  
-                    
-                    <div className="py-3 border-y-2 mt-4 md:mt-6">
+                        );
+                    })()}
+
+                    {/* Total */}
+                    <div className="pt-4 border-t-2">
                         <div className="flex justify-between font-bold text-lg md:text-[20px] items-center">
-                            <span>Total</span>
-                            <span>{CurrencySymbol()}{Number2Currency(totalFinal)}</span>
+                            <span>Total:</span>
+                            <span className="text-xl customtext-primary">{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(totalFinal))}</span>
                         </div>
-                        {totalDiscount > 0 && (
-                            <div className="text-sm text-gray-500 mt-1">
-                                <span className="line-through">{CurrencySymbol()}{Number2Currency(totalWithoutDiscounts || (totalFinal + totalDiscount))}</span>
-                                <span className="ml-2 customtext-neutral-dark font-semibold">
-                                    Ahorras {CurrencySymbol()}{Number2Currency(totalDiscount)}
-                                </span>
-                            </div>
-                        )}
                     </div>
+
                     <div className="space-y-2 pt-3 md:pt-4">
                         <ButtonPrimary 
                             onClick={onContinue} 
-                          
                             disabled={isCartEmpty}
                             className={`w-full ${data?.class_button || 'text-white'}`}
                         >

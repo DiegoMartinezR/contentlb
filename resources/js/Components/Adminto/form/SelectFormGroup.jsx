@@ -20,12 +20,18 @@ const SelectFormGroup = ({
     minimumResultsForSearch,
     changeWith = [null],
     hidden,
+    reinitOnUpdate = false,
 }) => {
     if (!eRef) eRef = useRef();
     if (!id) id = `select-${crypto.randomUUID()}`;
 
     useEffect(() => {
         const $element = $(eRef.current);
+
+        // If reinit is requested or changeWith has real dependencies, destroy existing instance so options re-render
+        if ((reinitOnUpdate || (changeWith && changeWith.length > 0 && changeWith[0] !== null)) && $element.hasClass("select2-hidden-accessible")) {
+            $element.select2("destroy");
+        }
 
         // Always initialize/update Select2
         $element.select2({
@@ -34,6 +40,21 @@ const SelectFormGroup = ({
             templateSelection,
             tags,
             minimumResultsForSearch,
+        });
+
+        // Prevent Select2 from capturing/blocking scroll in modal
+        $element.off("select2:open.fixScroll").on("select2:open.fixScroll", function (e) {
+            $(e.target).parents().off("scroll.select2");
+            $(window).off("scroll.select2");
+        });
+
+        // Close dropdown on tag unselect to prevent dropdown from staying open and locking scroll
+        $element.off("select2:unselect.fixClose").on("select2:unselect.fixClose", function () {
+            setTimeout(() => {
+                if ($element.data("select2")) {
+                    $element.select2("close");
+                }
+            }, 10);
         });
 
         // Sync value if provided

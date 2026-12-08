@@ -13,6 +13,7 @@ class BenefitController extends Controller
     {
         $benefits = Benefit::where('visible', true)
             ->where('status', true)
+            ->orderBy('order_index', 'asc')
             ->orderBy('created_at', 'desc')
             ->get();
             

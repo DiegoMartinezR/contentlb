@@ -16,9 +16,9 @@ class Kernel extends ConsoleKernel
         $schedule->command('sitemap:generate')->daily();
         $schedule->command('products-feed:generate')->daily();
         
-        // Actualizar estados promocionales de tags cada hora
+        // Actualizar estados promocionales de tags y desvincular productos de campañas expiradas cada minuto
         $schedule->command('tags:update-promotional-status')
-                 ->hourly()
+                 ->everyMinute()
                  ->withoutOverlapping()
                  ->runInBackground()
                  ->appendOutputTo(storage_path('logs/promotional-tags.log'));

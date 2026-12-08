@@ -1,9 +1,10 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import ReactModal from "react-modal";
 import CartItemRow from "./CartItemRow";
 import Number2Currency, {
     CurrencySymbol,
 } from "../../../Utils/Number2Currency";
+import { getActiveCurrency, resolveItemPrices } from "../../../Utils/PriceHelper";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
 
@@ -20,6 +21,17 @@ const CartModal = ({
     modalOpen,
     setModalOpen,
 }) => {
+    const [activeCurrency, setActiveCurrency] = useState(() => getActiveCurrency());
+    useEffect(() => {
+        const handleCurrencyChange = (e) => {
+            if (e?.detail?.currency) {
+                setActiveCurrency(e.detail.currency);
+            }
+        };
+        window.addEventListener("currency-changed", handleCurrencyChange);
+        return () => window.removeEventListener("currency-changed", handleCurrencyChange);
+    }, []);
+
     useEffect(() => {
         if (modalOpen) {
             document.body.classList.add("overflow-hidden");
@@ -32,11 +44,15 @@ const CartModal = ({
 
     const isEmpty = cart.length === 0;
 
-    // Calculate total price if not provided by parent
-    const calculatedTotalPrice = totalPrice || cart.reduce(
-        (acc, item) => acc + Number(item.final_price || item.price || 0) * (item.quantity || 1),
-        0
-    );
+    // Calculate total price resolving currency and offer prices
+    const calculatedTotalPrice = cart.reduce((acc, item) => {
+        if (item.type === "booking") {
+            return acc + (Number(item.total_price || 0) * (item.quantity || 1));
+        }
+        const resolved = resolveItemPrices(item, activeCurrency);
+        const unitPrice = resolved.finalPrice ?? resolved.final_price ?? resolved.price ?? 0;
+        return acc + Number(unitPrice) * (item.quantity || 1);
+    }, 0);
 
     return (
         <ReactModal
@@ -94,6 +110,7 @@ const CartModal = ({
                                     <CartItemRow
                                         key={item.id}
                                         {...item}
+                                        activeCurrency={activeCurrency}
                                         setCart={setCart}
                                         index={index}
                                     />
@@ -110,7 +127,7 @@ const CartModal = ({
                             Total:
                         </span>
                         <span className="text-xl font-bold text-gray-900">
-                            {CurrencySymbol()} {Number2Currency(calculatedTotalPrice)}
+                            {CurrencySymbol(activeCurrency)} {Number2Currency(calculatedTotalPrice)}
                         </span>
                     </div>
                     <a

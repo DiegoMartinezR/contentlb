@@ -27,8 +27,10 @@ class Item extends Model
         'description',
         'provider_price',
         'price',
+        'price_usd',
         'discount',
         'final_price',
+        'final_price_usd',
         'discount_percent',
         'banner',
         'image',
@@ -51,6 +53,9 @@ class Item extends Model
         'stock_unlimited',
         'sold_out',
         'color',
+        'color_type',
+        'color_hex',
+        'color_hex_secondary',
         'texture',
         'pdf',
         'linkvideo',
@@ -90,9 +95,12 @@ class Item extends Model
         'valor',
         'is_taxable',
         'is_custom_relations',
+        'categorias_secundarias',
     ];
 
     protected $casts = [
+        'price_usd' => 'decimal:2',
+        'final_price_usd' => 'decimal:2',
         'is_taxable' => 'boolean',
         'is_new' => 'boolean',
         'offering' => 'boolean',
@@ -122,7 +130,7 @@ class Item extends Model
     static function getForeign(Builder $builder, string $model, $relation)
     {
         $table = (new $model)->getTable();
-        return $builder->reorder()
+        return (clone $builder)->reorder()
             ->join($table, $table . '.id', '=', 'items.' . $relation)
             ->select($table . '.*')
             ->distinct()
@@ -139,7 +147,7 @@ class Item extends Model
     {
         $table = (new $model)->getTable();
         $tableThrough = (new $through)->getTable();
-        return $builder->reorder()
+        return (clone $builder)->reorder()
             ->join($tableThrough, $tableThrough . '.item_id', '=', 'items.id')
             ->join($table, $table . '.id', '=', $tableThrough . '.' . $foreignKey)
             ->select($table . '.*')
@@ -168,6 +176,16 @@ class Item extends Model
         return $this->hasOne(SubCategory::class, 'id', 'subcategory_id');
     }
 
+    public function secondaryCategories(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Category::class, 'category_item', 'item_id', 'category_id')->withTimestamps();
+    }
+
+    public function secondarySubcategories(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(SubCategory::class, 'item_sub_category', 'item_id', 'subcategory_id')->withTimestamps();
+    }
+
     public function brand()
     {
         return $this->hasOne(Brand::class, 'id', 'brand_id');
@@ -185,14 +203,35 @@ class Item extends Model
 
     public function tags()
     {
+        $now = \Carbon\Carbon::now();
         return $this->belongsToMany(Tag::class, 'item_tags', 'item_id', 'tag_id')
-            ->where('status', true)
+            ->where('tags.status', true)
+            ->where('tags.visible', true)
             ->where(function ($query) {
-                $query->where('tag_type', 'item')
-                    ->orWhereNull('tag_type');
+                $query->where('tags.tag_type', 'item')
+                    ->orWhereNull('tags.tag_type');
             })
-            ->whereNotNull('name')
-            ->where('name', '!=', '');
+            ->where(function ($q) use ($now) {
+                // Permanente: sin fechas
+                $q->where(function ($sq) {
+                    $sq->whereNull('tags.start_date')->whereNull('tags.end_date');
+                })
+                // O activo dentro del rango de fecha y hora actual
+                ->orWhere(function ($sq) use ($now) {
+                    $sq->where(function ($d) use ($now) {
+                        $d->whereNull('tags.start_date')->orWhere('tags.start_date', '<=', $now);
+                    })->where(function ($d) use ($now) {
+                        $d->whereNull('tags.end_date')->orWhere('tags.end_date', '>=', $now);
+                    });
+                });
+            })
+            ->whereNotNull('tags.name')
+            ->where('tags.name', '!=', '');
+    }
+
+    public function allTags()
+    {
+        return $this->belongsToMany(Tag::class, 'item_tags', 'item_id', 'tag_id');
     }
 
     public function combos()
@@ -306,6 +345,17 @@ class Item extends Model
             });
     }
 
+    /**
+     * Scope para visualización de productos.
+     * Los productos se muestran SIEMPRE en catálogo, buscador y listas,
+     * sin importar la vigencia o estado de sus etiquetas.
+     * La programación de fechas solo determina la visibilidad del badge en los cards.
+     */
+    public function scopeWithoutExpiredCampaignTags($query)
+    {
+        return $query;
+    }
+
     protected static function booted()
     {
         static::creating(function ($item) {
@@ -337,7 +387,7 @@ class Item extends Model
     {
         return $this->hasMany(Item::class, 'name', 'name')
             ->where('id', '!=', $this->id)
-            ->select(['id', 'slug', 'name', 'color', 'texture', 'image', 'final_price']);
+            ->select(['id', 'slug', 'name', 'color', 'color_type', 'color_hex', 'color_hex_secondary', 'texture', 'image', 'final_price']);
     }
 
     // Scope para obtener un producto representante de cada grupo
@@ -376,7 +426,7 @@ class Item extends Model
     {
         return self::where('name', $this->name)
             ->where('id', '!=', $this->id)
-            ->get(['id', 'color', 'texture', 'slug', 'image']);
+            ->get(['id', 'color', 'color_type', 'color_hex', 'color_hex_secondary', 'texture', 'slug', 'image']);
     }
 
     public function badge()

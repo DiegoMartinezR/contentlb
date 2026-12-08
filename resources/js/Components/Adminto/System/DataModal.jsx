@@ -533,11 +533,22 @@ const DataModal = ({ dataLoaded, setDataLoaded, setSystems, modalRef }) => {
                         hidden={!dataLoaded?.component?.using?.filters}
                     >
                         {dataLoaded?.component?.using?.filters?.map(
-                            (filter, index) => (
-                                <option key={index} value={filter}>
-                                    {filter}
-                                </option>
-                            ),
+                            (filter, index) => {
+                                const filterLabels = {
+                                    featured: "Destacado (featured)",
+                                    recommended: "Recomendado (recommended)",
+                                    offering: "En oferta (offering)",
+                                    is_new: "Nuevo (is_new)",
+                                    most_view: "Más visto - switch admin (most_view)",
+                                    views: "Más vistos - contador web (views)",
+                                    recently_viewed: "Vistos recientemente (recently_viewed)",
+                                };
+                                return (
+                                    <option key={index} value={filter}>
+                                        {filterLabels[filter] || filter}
+                                    </option>
+                                );
+                            },
                         )}
                     </SelectFormGroup>
                     <div

@@ -107,7 +107,7 @@ const PaginationCollection = ({
               <SwiperSlide key={collection.id}>
                 <div className="group min-w-[150px] px-2 flex-shrink-0 group-hover:shadow-xl">
                   <a
-                    href={`/catalogo?collection=${collection.slug}`}
+                    href={collection.button_link && collection.button_link.trim() !== "" ? collection.button_link.trim() : `/catalogo?collection=${collection.slug}`}
                     className="block group"
                   >
                     <div className="bg-transparent rounded-xl p-0 transition-transform duration-300">

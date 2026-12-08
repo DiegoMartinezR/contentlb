@@ -176,13 +176,13 @@ const ContactLarbis = ({ data, generals = [] }) => {
     return (
         <section
             id={data?.element_id || "contact-larbis"}
-            className={` bg-white text-neutral-900 pt-28 sm:pt-36 md:pt-40 lg:pt-44 pb-16 sm:pb-20 md:pb-24 ${data?.class_section || ""}`}
+            className={` bg-white text-neutral-900 pb-16 sm:pb-20 md:pb-24 ${data?.class_section || ""}`}
             style={{
                 fontFamily:
                     "'Epilogue', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
             }}
         >
-            <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="w-full max-w-[1400px] 3xl:max-w-[1600px] mx-auto px-[5%]">
                 {/* Título Principal */}
                 <motion.div
                     initial={{ opacity: 0, y: -15 }}
@@ -191,7 +191,7 @@ const ContactLarbis = ({ data, generals = [] }) => {
                     className="mb-8 sm:mb-12 text-left"
                 >
                     <h1
-                        className={`text-4xl sm:text-4xl md:text-5xl font-semibold tracking-tight text-neutral-900 ${data?.class_title || ""}`}
+                        className={`text-4xl sm:text-4xl md:text-5xl 3xl:text-6x font-semibold tracking-tight text-neutral-900 ${data?.class_title || ""}`}
                     >
                         <TextWithHighlight
                             text={data?.title || "Contáctanos"}

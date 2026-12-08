@@ -60,12 +60,14 @@ class GeneralController extends BasicController
                 // Es un array directo de objetos de configuración
                 foreach ($body as $record) {
                     $correlative = $record['correlative'] ?? null;
-                    if ($correlative && isset($record['name'])) {
+                    if ($correlative) {
+                        $existing = General::where('correlative', $correlative)->first();
+                        $name = $record['name'] ?? ($existing ? $existing->name : $correlative);
                         $dataToSave = [
-                            'name' => $record['name'],
+                            'name' => $name,
                             'description' => $record['description'] ?? ''
                         ];
-                        if (!General::where('correlative', $correlative)->exists()) {
+                        if (!$existing) {
                             $dataToSave['status'] = 1;
                         }
                         General::updateOrCreate([
@@ -77,12 +79,14 @@ class GeneralController extends BasicController
             } else {
                 // Formato anterior - cada clave es un correlativo y el valor es un objeto
                 foreach ($body as $correlative => $record) {
-                    if (is_array($record) && isset($record['name'])) {
+                    if (is_array($record)) {
+                        $existing = General::where('correlative', $correlative)->first();
+                        $name = $record['name'] ?? ($existing ? $existing->name : $correlative);
                         $dataToSave = [
-                            'name' => $record['name'],
+                            'name' => $name,
                             'description' => $record['description'] ?? ''
                         ];
-                        if (!General::where('correlative', $correlative)->exists()) {
+                        if (!$existing) {
                             $dataToSave['status'] = 1;
                         }
                         General::updateOrCreate([

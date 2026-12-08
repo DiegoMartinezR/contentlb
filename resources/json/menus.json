@@ -90,6 +90,7 @@
       { "label": "Nosotros", "href": "/admin/about", "icon": "mdi mdi-briefcase" },
       { "label": "Zonas de Cobertura", "href": "/admin/delivery-zones", "icon": "mdi mdi-map-marker-radius" },
       { "label": "Indicadores", "href": "/admin/indicators", "icon": "mdi mdi-dots-grid" },
+      { "label": "Estadísticas", "href": "/admin/statistics", "icon": "mdi mdi-chart-box-outline" },
       { "label": "Certificaciones", "href": "/admin/certifications", "icon": "mdi mdi-certificate" },
       { "label": "Aliados", "href": "/admin/partners", "icon": "mdi mdi-charity" },
       { "label": "Fortalezas", "href": "/admin/strengths", "icon": "mdi mdi-arm-flex" },

@@ -32,6 +32,7 @@ class DatabaseSeeder extends Seeder
             StatusSeeder::class,
             JobApplicationEmailTemplatesSeeder::class,
             CareerPlanSeeder::class,
+            StatisticSeeder::class,
             ItemEmailTemplatesSeeder::class,
         ]);
 

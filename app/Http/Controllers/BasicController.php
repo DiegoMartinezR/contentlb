@@ -547,7 +547,9 @@ class BasicController extends Controller
 
       //$instance = $this->setPaginationInstance($this->model);
       // Obtener los with desde el request (si no se envían, será un array vacío)
-      $withRelations = $request->has('with') ? explode(',', $request->with) : [];
+      $rawWith = $request->input('with', []);
+      $withRelations = is_array($rawWith) ? $rawWith : explode(',', (string) $rawWith);
+      $withRelations = array_values(array_filter(array_map('trim', $withRelations)));
 
       // Aplicar with dinámicamente
       $instance = $this->setPaginationInstance($request, $this->model)->with($withRelations);
@@ -631,11 +633,14 @@ class BasicController extends Controller
         }
       }
 
-      $jpas = $request->isLoadingAll
+      $skip = $request->skip ?? (($request->page && $request->pageSize) ? ($request->page - 1) * $request->pageSize : 0);
+      $take = $request->take ?? ($request->pageSize ?? 10);
+
+      $jpas = ($request->isLoadingAll || $request->take === 0)
         ? $instance->get()
         : $instance
-        ->skip($request->skip ?? 0)
-        ->take($request->take ?? 10)
+        ->skip($skip)
+        ->take($take)
         ->get();
 
       $response->status = 200;

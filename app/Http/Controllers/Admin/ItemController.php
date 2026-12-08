@@ -54,7 +54,7 @@ class ItemController extends BasicController
     public $imageFields = ['image', 'banner', 'texture'];
     public $prefix4filter = 'items';
     public $manageFillable = [Item::class, Brand::class, \App\Models\Badge::class];
-    public $with4get = ['tags', 'amenities', 'applications', 'attributes', 'features', 'specifications', 'images', 'badge', 'badges'];
+    public $with4get = ['tags', 'allTags', 'amenities', 'applications', 'attributes', 'features', 'specifications', 'images', 'badge', 'badges', 'secondaryCategories', 'secondarySubcategories'];
 
     public function updateMedia(Request $request)
     {
@@ -118,7 +118,7 @@ class ItemController extends BasicController
     {
         DB::beginTransaction();
         try {
-            $originalItem = Item::with(['tags', 'amenities', 'applications', 'attributes', 'features', 'specifications', 'images'])->findOrFail($id);
+            $originalItem = Item::with(['allTags', 'amenities', 'applications', 'attributes', 'features', 'specifications', 'images'])->findOrFail($id);
 
             // Crear una copia del item
             $newItem = $originalItem->replicate();
@@ -131,10 +131,10 @@ class ItemController extends BasicController
             $newItem->updated_at = now();
             $newItem->save();
 
-            // Clonar tags
-            if (isset($originalItem->tags) && $originalItem->tags instanceof \Illuminate\Database\Eloquent\Collection) {
-                foreach ($originalItem->tags as $tag) {
-                    $newItem->tags()->attach($tag->id);
+            // Clonar todos los tags asociados (activos, programados o expirados)
+            if (isset($originalItem->allTags) && $originalItem->allTags instanceof \Illuminate\Database\Eloquent\Collection) {
+                foreach ($originalItem->allTags as $tag) {
+                    $newItem->allTags()->attach($tag->id);
                 }
             }
 
@@ -223,6 +223,9 @@ class ItemController extends BasicController
         }
         if (!in_array('tags', $relations)) {
             $relations[] = 'tags';
+        }
+        if (!in_array('allTags', $relations)) {
+            $relations[] = 'allTags';
         }
         if (!in_array('attributes', $relations)) {
             $relations[] = 'attributes';
@@ -332,6 +335,29 @@ class ItemController extends BasicController
                 $faqs = is_string($faqsRaw) ? json_decode($faqsRaw, true) : $faqsRaw;
             }
 
+            $colorType = $request->input('color_type', 'single');
+            if ($colorType === 'null' || $colorType === 'undefined' || empty($colorType)) {
+                $colorType = 'single';
+            }
+            $colorHex = $request->input('color_hex');
+            if ($colorHex === 'null' || $colorHex === 'undefined' || empty($colorHex)) {
+                $colorHex = null;
+            }
+            $colorHexSec = $request->input('color_hex_secondary');
+            if ($colorHexSec === 'null' || $colorHexSec === 'undefined' || empty($colorHexSec)) {
+                $colorHexSec = null;
+            }
+
+            $rawPriceUsd = $request->input('price_usd');
+            $priceUsd = ($rawPriceUsd !== null && $rawPriceUsd !== '' && $rawPriceUsd !== 'null' && $rawPriceUsd !== 'undefined' && is_numeric($rawPriceUsd))
+                ? (float) $rawPriceUsd
+                : null;
+
+            $rawFinalPriceUsd = $request->input('final_price_usd');
+            $finalPriceUsd = ($rawFinalPriceUsd !== null && $rawFinalPriceUsd !== '' && $rawFinalPriceUsd !== 'null' && $rawFinalPriceUsd !== 'undefined' && is_numeric($rawFinalPriceUsd) && (float) $rawFinalPriceUsd > 0)
+                ? (float) $rawFinalPriceUsd
+                : $priceUsd;
+
             // Crear o actualizar el elemento - Preparar datos
             $data = [
                 'category_id' => $request->input('category_id'),
@@ -342,11 +368,16 @@ class ItemController extends BasicController
                 'name' => $request->input('name'),
                 'sku' => $request->input('sku'),
                 'color' => $request->input('color'),
+                'color_type' => $colorType,
+                'color_hex' => $colorHex,
+                'color_hex_secondary' => $colorHexSec,
                 'size' => $request->input('size'),
                 'summary' => $request->input('summary'),
                 'price' => $request->input('price'),
+                'price_usd' => $priceUsd,
                 'provider_price' => $request->input('provider_price'),
                 'discount' => $request->input('discount'),
+                'final_price_usd' => $finalPriceUsd,
                 'description' => $request->input('description'),
                 'weight' => $request->input('weight'),
                 'stock' => $request->boolean('stock_unlimited') ? 0 : $request->input('stock', 0),
@@ -750,7 +781,7 @@ class ItemController extends BasicController
 
                     $variantsList = json_decode($variantsListRaw, true);
                     if (is_array($variantsList)) {
-                        $item->load(['tags', 'amenities', 'applications', 'attributes', 'images', 'features', 'specifications']);
+                        $item->load(['tags', 'allTags', 'amenities', 'applications', 'attributes', 'images', 'features', 'specifications']);
                         $this->genVariants($item, $variantsList);
                     }
                 }
@@ -794,6 +825,7 @@ class ItemController extends BasicController
     public function setReactViewProperties(Request $request)
     {
         $categories = Category::where('status', 1)->get();
+        $subcategories = \App\Models\SubCategory::where('status', 1)->with('categories')->orderBy('name')->get();
         $brands = Brand::where('status', 1)->get();
         $collections = Collection::where('status', 1)->get();
         $stores = Store::where('status', 1)->get();
@@ -803,6 +835,7 @@ class ItemController extends BasicController
 
         return [
             'categories' => $categories,
+            'subcategories' => $subcategories,
             'brands' => $brands,
             'collections' => $collections,
             'stores' => $stores,
@@ -815,7 +848,7 @@ class ItemController extends BasicController
     public function setPaginationInstance(Request $request, string $model): \Illuminate\Database\Eloquent\Builder|\Illuminate\Database\Query\Builder
     {
         return $model::select(['items.*'])
-            ->with(['category', 'tags', 'store', 'subcategory', 'brand', 'images', 'collection', 'specifications', 'features', 'attributes', 'provider', 'badge', 'badges'])
+            ->with(['category', 'tags', 'allTags', 'store', 'subcategory', 'brand', 'images', 'collection', 'specifications', 'features', 'attributes', 'provider', 'badge', 'badges', 'secondaryCategories', 'secondarySubcategories'])
             ->leftJoin('categories AS category', 'category.id', 'items.category_id')
             ->leftJoin('brands AS brand', 'brand.id', 'items.brand_id')
             ->leftJoin('collections AS collection', 'collection.id', 'items.collection_id')
@@ -1035,6 +1068,42 @@ class ItemController extends BasicController
                 Item::where('id', $jpa->id)->update(['badge_id' => null]);
             }
         }
+
+        // Manejo de Categorías Secundarias
+        if ($request->has('secondary_categories')) {
+            $secondaryCategories = $request->input('secondary_categories', []);
+            if (is_string($secondaryCategories)) {
+                $secondaryCategories = json_decode($secondaryCategories, true) ?? explode(',', $secondaryCategories);
+            }
+            $secondaryCategories = array_values(array_filter((array)$secondaryCategories, function ($cId) {
+                return !empty(trim((string)$cId));
+            }));
+            $syncCategories = [];
+            foreach ($secondaryCategories as $catId) {
+                $syncCategories[$catId] = ['id' => (string) Str::uuid()];
+            }
+            $jpa->secondaryCategories()->sync($syncCategories);
+            Log::info('Categorías secundarias sincronizadas', ['count' => count($syncCategories), 'item_id' => $jpa->id]);
+        }
+
+        // Manejo de Subcategorías Secundarias
+        if ($request->has('secondary_subcategories')) {
+            $secondarySubcategories = $request->input('secondary_subcategories', []);
+            if (is_string($secondarySubcategories)) {
+                $secondarySubcategories = json_decode($secondarySubcategories, true) ?? explode(',', $secondarySubcategories);
+            }
+            $secondarySubcategories = array_values(array_filter((array)$secondarySubcategories, function ($sId) use ($jpa) {
+                return !empty(trim((string)$sId)) && (string)$sId !== (string)$jpa->subcategory_id;
+            }));
+            $syncSubcategories = [];
+            foreach ($secondarySubcategories as $subId) {
+                $syncSubcategories[$subId] = ['id' => (string) Str::uuid()];
+            }
+            $jpa->secondarySubcategories()->sync($syncSubcategories);
+            Log::info('Subcategorías secundarias sincronizadas', ['count' => count($syncSubcategories), 'item_id' => $jpa->id]);
+        }
+
+        $this->clearCache();
     }
 
     private function genVariants(Item $masterItem, array $variantsList)
@@ -1054,7 +1123,7 @@ class ItemController extends BasicController
             $child->save();
 
             // Relaciones muchos a muchos
-            $child->tags()->sync($masterItem->tags()->pluck('tags.id'));
+            $child->allTags()->sync($masterItem->allTags()->pluck('tags.id'));
             $child->amenities()->sync($masterItem->amenities()->pluck('amenities.id'));
             $child->applications()->sync($masterItem->applications()->pluck('applications.id'));
 

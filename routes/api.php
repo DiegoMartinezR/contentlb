@@ -5,6 +5,8 @@ use Illuminate\Support\Facades\Route;
 // Admin
 use App\Http\Controllers\Admin\AboutusController as AdminAboutusController;
 use App\Http\Controllers\Admin\IndicatorController as AdminIndicatorController;
+use App\Http\Controllers\Admin\StatisticController as AdminStatisticController;
+use App\Http\Controllers\StatisticController;
 use App\Http\Controllers\Admin\MessageController as AdminMessageController;
 use App\Http\Controllers\Admin\ComplaintController as AdminComplaintController;
 use App\Http\Controllers\Admin\WhistleblowingController as AdminWhistleblowingController;
@@ -13,6 +15,7 @@ use App\Http\Controllers\Admin\TestimonyController as AdminTestimonyController;
 use App\Http\Controllers\Admin\CaseStudyController as AdminCaseStudyController;
 use App\Http\Controllers\Admin\SubscriptionController as AdminSubscriptionController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\Admin\CategoryAttributeController as AdminCategoryAttributeController;
 use App\Http\Controllers\Admin\BlogCategoryController as AdminBlogCategoryController;
 
 use App\Http\Controllers\Admin\CollectionController as AdminCollectionController;
@@ -107,6 +110,8 @@ use App\Http\Controllers\BookingController;
 use App\Http\Controllers\RoomAvailabilityController;
 use App\Http\Controllers\MercadoPagoController;
 use App\Http\Controllers\OpenPayController;
+use App\Http\Controllers\IzipayController;
+use App\Http\Controllers\PowerpayController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\SaleController;
@@ -119,6 +124,7 @@ use App\Http\Controllers\SocialController;
 use App\Http\Controllers\TemporalyImageController;
 use App\Http\Controllers\UnifiedImportController;
 use App\Http\Controllers\PackagingController;
+use App\Http\Controllers\WishlistController;
 
 /*
 |--------------------------------------------------------------------------
@@ -171,11 +177,17 @@ Route::get('/tracking/purchase/{orderId}', [App\Http\Controllers\Ecommerce\Ecomm
 // Strengths API
 Route::get('/strengths', [StrengthController::class, 'getStrengths']);
 
+// Statistics API
+Route::get('/statistics', [StatisticController::class, 'getStatistics']);
+
 // Benefits API
 Route::get('/benefits', [BenefitController::class, 'getBenefits']);
 
 // Applications API
 Route::get('/applications', [ApplicationController::class, 'getApplications']);
+
+// Banners API (Public)
+Route::get('/banners', [AdminBannerController::class, 'getPublicBanners']);
 
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/signup', [AuthController::class, 'signup']);
@@ -234,6 +246,7 @@ Route::get('/items/media/{uuid}', [AdminItemController::class, 'media']);
 Route::get('/item_images/media/{uuid}', [AdminItemImageController::class, 'media']);
 
 Route::get('/indicators/media/{uuid}', [AdminIndicatorController::class, 'media']);
+Route::get('/statistics/media/{uuid}', [AdminStatisticController::class, 'media']);
 
 Route::get('/aboutuses/media/{uuid}', [AdminAboutusController::class, 'media']);
 Route::get('/strengths/media/{uuid}', [AdminStrengthController::class, 'media']);
@@ -274,6 +287,8 @@ Route::get('/items/tags', [ItemController::class, 'getTags']);
 Route::get('/items/variants/{agrupador}', [ItemController::class, 'getVariants']);
 Route::get('/catalog/context', [App\Http\Controllers\CatalogController::class, 'context']);
 Route::get('/products-feed.json', [App\Http\Controllers\CatalogController::class, 'productsFeed']);
+Route::get('/category-attributes/{categoryId}', [AdminCategoryAttributeController::class, 'getCategoryAttributes']);
+Route::post('/category-attributes/save', [AdminCategoryAttributeController::class, 'saveCategoryAttributes']);
 
 // Comentarios / Reviews Public
 Route::get('/comments/item/{id}', [CommentController::class, 'byItem']);
@@ -339,6 +354,17 @@ Route::get('/mercadopago/pending', [MercadoPagoController::class, 'handlePending
 Route::post('/openpay/charge', [OpenPayController::class, 'createCharge']);
 Route::post('/openpay/webhook', [OpenPayController::class, 'webhook']);
 
+// Rutas para Izipay Web Core (Pop-up, Notificaciones IPN y Search Transaction)
+Route::post('/izipay/checkout-token', [IzipayController::class, 'createPaymentToken']);
+Route::post('/izipay/confirm', [IzipayController::class, 'confirmPayment']);
+Route::post('/izipay/webhook', [IzipayController::class, 'webhook']);
+Route::post('/izipay/search-transaction', [IzipayController::class, 'searchTransactionEndpoint']);
+
+// Rutas para Powerpay BNPL (BBVA)
+Route::post('/powerpay/create-transaction', [PowerpayController::class, 'createTransaction']);
+Route::post('/powerpay/webhook', [PowerpayController::class, 'webhook']);
+Route::get('/powerpay/status/{code}', [PowerpayController::class, 'checkStatus']);
+
 Route::post('/temporaly-image', [TemporalyImageController::class, 'save'])->name('save_temporaly_image');
 Route::post('/temporaly-image/{id}', [TemporalyImageController::class, 'delete'])->name('delete_temporaly_image');
 
@@ -354,6 +380,7 @@ Route::post('/orders', [MercadoPagoController::class, 'getOrder']);
 
 Route::post('/sales', [SaleController::class, 'save']);
 Route::get('/sales/track/{code}', [SaleController::class, 'track']);
+Route::get('/sales/by-code/{code}', [SaleController::class, 'getByCode']);
 
 Route::get('/person/{dni}', [PersonController::class, 'find']);
 
@@ -363,6 +390,14 @@ Route::post('/discount-rules/apply-to-cart', [AdminDiscountRulesController::clas
 Route::post('/blog-categories/paginate', [BlogCategoryController::class, 'paginate']);
 Route::get('/blog-categories', [BlogCategoryController::class, 'all']);
 Route::get('/badges', [\App\Http\Controllers\BadgeController::class, 'all']);
+
+// Wishlist (persistencia en BD exclusiva para usuarios autenticados)
+Route::prefix('wishlist')->group(function () {
+  Route::get('/', [WishlistController::class, 'index']);
+  Route::post('/toggle', [WishlistController::class, 'toggle']);
+  Route::delete('/{itemId}', [WishlistController::class, 'remove']);
+  Route::delete('/', [WishlistController::class, 'clear']);
+});
 
 Route::middleware('auth')->group(function () {
   Route::get('/notification-variables/{type}', [NotificationVariableController::class, 'variables']);
@@ -437,10 +472,14 @@ Route::middleware('auth')->group(function () {
     Route::delete('/discount-rules/{id}', [AdminDiscountRulesController::class, 'delete']);
     Route::patch('/discount-rules/{id}/toggle-active', [AdminDiscountRulesController::class, 'toggleActive']);
     Route::post('/discount-rules/{id}/duplicate', [AdminDiscountRulesController::class, 'duplicate']);
+    Route::post('/discount-rules/{id}/reset-usage', [AdminDiscountRulesController::class, 'resetUsage']);
     Route::get('/discount-rules/products', [AdminDiscountRulesController::class, 'getProducts']);
     Route::post('/discount-rules/products/by-ids', [AdminDiscountRulesController::class, 'getProductsByIds']);
+    Route::post('/discount-rules/search-items', [AdminDiscountRulesController::class, 'searchItems']);
     Route::get('/discount-rules/categories', [AdminDiscountRulesController::class, 'getCategories']);
     Route::post('/discount-rules/categories/by-ids', [AdminDiscountRulesController::class, 'getCategoriesByIds']);
+    Route::get('/discount-rules/subcategories', [AdminDiscountRulesController::class, 'getSubcategories']);
+    Route::post('/discount-rules/subcategories/by-ids', [AdminDiscountRulesController::class, 'getSubcategoriesByIds']);
     Route::get('/discount-rules/rule-types', [AdminDiscountRulesController::class, 'getRuleTypes']);
     Route::get('/discount-rules/{id}/usage-stats', [AdminDiscountRulesController::class, 'getUsageStats']);
     
@@ -595,6 +634,13 @@ Route::middleware('auth')->group(function () {
     Route::delete('/indicators/{id}', [AdminIndicatorController::class, 'delete']);
     Route::put('/indicators/{id}/reorder', [AdminIndicatorController::class, 'reorder']);
 
+    Route::post('/statistics', [AdminStatisticController::class, 'save']);
+    Route::post('/statistics/paginate', [AdminStatisticController::class, 'paginate']);
+    Route::patch('/statistics/status', [AdminStatisticController::class, 'status']);
+    Route::patch('/statistics/{field}', [AdminStatisticController::class, 'boolean']);
+    Route::delete('/statistics/{id}', [AdminStatisticController::class, 'delete']);
+    Route::put('/statistics/{id}/reorder', [AdminStatisticController::class, 'reorder']);
+
     Route::post('/faqs', [AdminFaqController::class, 'save']);
     Route::post('/faqs/paginate', [AdminFaqController::class, 'paginate']);
     Route::patch('/faqs/{field}', [AdminFaqController::class, 'boolean']);
@@ -646,6 +692,9 @@ Route::middleware('auth')->group(function () {
     Route::patch('/categories/{field}', [AdminCategoryController::class, 'boolean']);
     Route::put('/categories/{id}/reorder', [AdminCategoryController::class, 'reorder']);
     Route::delete('/categories/{id}', [AdminCategoryController::class, 'delete']);
+
+    Route::get('/category-attributes/{categoryId}', [AdminCategoryAttributeController::class, 'getCategoryAttributes']);
+    Route::post('/category-attributes/save', [AdminCategoryAttributeController::class, 'saveCategoryAttributes']);
 
 
     Route::post('/blog-categories', [AdminBlogCategoryController::class, 'save']);
@@ -700,7 +749,10 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/tags', [AdminTagController::class, 'save']);
     Route::post('/tags/paginate', [AdminTagController::class, 'paginate']);
+    Route::post('/tags/search-items', [AdminTagController::class, 'searchItems']);
     Route::post('/tags/update-promotional-status', [AdminTagController::class, 'updatePromotionalStatus']);
+    Route::get('/tags/{id}/items', [AdminTagController::class, 'getItems']);
+    Route::delete('/tags/{id}/items', [AdminTagController::class, 'detachItems']);
     Route::patch('/tags/status', [AdminTagController::class, 'status']);
     Route::patch('/tags/{field}', [AdminTagController::class, 'boolean']);
     Route::put('/tags/{id}/reorder', [AdminTagController::class, 'reorder']);

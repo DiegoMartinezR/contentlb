@@ -1,4 +1,160 @@
-import React from "react";
+import React, { useRef, useEffect, useState, useMemo } from "react";
+import { useInView, animate } from "framer-motion";
+
+/**
+ * Verifica si un texto contiene principalmente una cifra o magnitud numérica
+ * (permite prefijos/sufijos como +, -, $, %, k, M, etc.)
+ */
+const isNumericFigure = (str) => {
+    if (!str || typeof str !== "string") return false;
+    const clean = str
+        .trim()
+        .replace(/^[+\-~><$€£S\/\.\s]+/i, "")
+        .replace(/[\s%+kKmM]+$/i, "");
+    return /^[\d,.]+$/.test(clean) && /\d/.test(clean);
+};
+
+/**
+ * Descompone una cifra numérica en prefijo, target, decimales, sufijo y separador de miles.
+ */
+const parseCounterValue = (val) => {
+    if (val === undefined || val === null) return null;
+    let str = String(val).trim();
+    // Limpia comillas y asteriscos residuales envolventes
+    str = str.replace(/^[\*'"“«]+|[\*'"”»]+$/g, "").trim();
+
+    if (!isNumericFigure(str)) return null;
+
+    const match = str.match(/^([^\d]*?)([\d,.]+)(.*)$/);
+    if (!match) return null;
+    const prefix = match[1];
+    let numStr = match[2];
+    const suffix = match[3];
+
+    let hasCommas = false;
+    let decimals = 0;
+
+    if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(numStr)) {
+        hasCommas = true;
+        const decPart = numStr.split(".")[1];
+        decimals = decPart ? decPart.length : 0;
+        numStr = numStr.replace(/,/g, "");
+    } else if (/^\d+(\.\d+)$/.test(numStr)) {
+        decimals = numStr.split(".")[1].length;
+    } else if (/^\d+(,\d+)$/.test(numStr)) {
+        decimals = numStr.split(",")[1].length;
+        numStr = numStr.replace(",", ".");
+    }
+
+    const target = parseFloat(numStr);
+    if (isNaN(target)) return null;
+
+    return { prefix, target, decimals, suffix, hasCommas };
+};
+
+/**
+ * Componente contador animado con Framer Motion cuando entra en viewport
+ */
+const CounterNumber = ({ value, duration = 1.8, delay = 0, className = "" }) => {
+    const ref = useRef(null);
+    const isInView = useInView(ref, { once: true, margin: "-20px" });
+    const parsed = useMemo(() => parseCounterValue(value), [value]);
+
+    const formatNumber = (num, p) => {
+        let formatted;
+        if (p.decimals > 0) {
+            formatted = num.toFixed(p.decimals);
+        } else {
+            formatted = Math.round(num).toString();
+        }
+        if (p.hasCommas) {
+            const parts = formatted.split(".");
+            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            formatted = parts.join(".");
+        }
+        return `${p.prefix}${formatted}${p.suffix}`;
+    };
+
+    const [displayValue, setDisplayValue] = useState(() => {
+        if (!parsed) return value || "";
+        return formatNumber(0, parsed);
+    });
+
+    useEffect(() => {
+        if (!parsed) {
+            setDisplayValue(value || "");
+            return;
+        }
+
+        if (isInView) {
+            const controls = animate(0, parsed.target, {
+                duration,
+                delay,
+                ease: [0.16, 1, 0.3, 1], // easeOutExpo suave
+                onUpdate: (latest) => {
+                    setDisplayValue(formatNumber(latest, parsed));
+                },
+            });
+            return () => controls.stop();
+        }
+    }, [isInView, parsed, duration, delay, value]);
+
+    return (
+        <span ref={ref} className={className}>
+            {displayValue}
+        </span>
+    );
+};
+
+/**
+ * Parsea el título y detecta fragmentos encerrados entre asteriscos (*...*) o comillas ("...", '...', “...”)
+ * Si el fragmento es una cifra numérica, le aplica el componente CounterNumber animado.
+ */
+const renderTitleWithCounter = (title) => {
+    if (!title || typeof title !== "string") return title;
+    // Captura segmentos entre *...*, "...", '...', o “...”
+    const parts = title.split(/(\*[^*]+\*|"[^"]+"|'[^']+'|“[^”]+”)/g);
+    if (
+        parts.length === 1 &&
+        !parts[0].startsWith("*") &&
+        !parts[0].startsWith('"') &&
+        !parts[0].startsWith("'") &&
+        !parts[0].startsWith("“")
+    ) {
+        return title;
+    }
+
+    return parts.map((part, index) => {
+        if (!part) return null;
+        const isAsterisk = part.startsWith("*") && part.endsWith("*");
+        const isDoubleQuote = part.startsWith('"') && part.endsWith('"');
+        const isSingleQuote = part.startsWith("'") && part.endsWith("'");
+        const isCurlyQuote = part.startsWith("“") && part.endsWith("”");
+        const isEnclosed = isAsterisk || isDoubleQuote || isSingleQuote || isCurlyQuote;
+
+        if (isEnclosed) {
+            const inner = part.slice(1, -1).trim();
+            const parsed = parseCounterValue(inner);
+            if (parsed) {
+                return (
+                    <CounterNumber
+                        key={index}
+                        value={inner}
+                        className="inline-block tabular-nums"
+                    />
+                );
+            }
+            // Si estaba entre asteriscos pero no era cifra numérica, mostramos el texto limpio sin los asteriscos
+            if (isAsterisk) {
+                return <span key={index}>{inner}</span>;
+            }
+            // Si eran comillas literales y no era número, mantenemos las comillas
+            return <span key={index}>{part}</span>;
+        }
+
+        return <React.Fragment key={index}>{part}</React.Fragment>;
+    });
+};
 
 // Helper para resolver la URL de imagen del producto B2B
 const resolveB2bAsset = (value) => {
@@ -68,7 +224,7 @@ const ProductB2BLarbis = ({ data = {}, items = [], generals = [] }) => {
             className={`pt-4 pb-12 sm:pb-16 md:pb-20 lg:pb-24 bg-white text-neutral-900 overflow-hidden ${data?.class_section || ""}`}
             style={fontStyle}
         >
-            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 md:px-8 lg:px-12 xl:px-16">
+            <div className="max-w-[1600px] mx-auto px-[5%]">
                 <div className="flex flex-col">
                     {productList.map((product, index) => {
                         // Validación: nombre de producto obligatorio para mostrarlo
@@ -113,7 +269,7 @@ const ProductB2BLarbis = ({ data = {}, items = [], generals = [] }) => {
                                     index > 0
                                         ? showHeader
                                             ? "mt-16 sm:mt-20 md:mt-24 lg:mt-28"
-                                            : "mt-10 sm:mt-10 md:mt-12 lg:mt-14"
+                                            : "mt-8 sm:mt-8 md:mt-6 lg:mt-1"
                                         : ""
                                 }`}
                             >
@@ -122,7 +278,7 @@ const ProductB2BLarbis = ({ data = {}, items = [], generals = [] }) => {
                                     <header className="text-center max-w-3xl mx-auto mb-10 sm:mb-14 md:mb-16 lg:mb-20 px-4">
                                         {product.title && String(product.title).trim() && (
                                             <h2 className="text-4xl md:text-5xl lg:text-[54px] font-extrabold text-neutral-950 tracking-tight leading-tight">
-                                                {product.title}
+                                                {renderTitleWithCounter(product.title)}
                                             </h2>
                                         )}
                                         {product.description && String(product.description).trim() && (
@@ -134,14 +290,14 @@ const ProductB2BLarbis = ({ data = {}, items = [], generals = [] }) => {
                                 )}
 
                                 {/* Bloque de Producto B2B (2 Columnas con posición configurable) */}
-                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 xl:gap-16  items-center">
+                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-12 3xl:gap-16  items-center">
                                     {/* Contenedor de Imagen */}
                                     <div
                                         className={`w-full lg:col-span-6 xl:col-span-6 ${
                                             isRight ? "order-1 lg:order-2" : "order-1 lg:order-1"
                                         }`}
                                     >
-                                        <div className="relative w-full aspect-1 sm:aspect-1 lg:aspect-1 rounded-[24px] sm:rounded-[32px] md:rounded-[40px] overflow-hidden bg-[#DCE7EC] shadow-xs group transition-all duration-300 max-w-xl 3xl:max-w-2xl mx-auto">
+                                        <div className="relative w-full aspect-1 sm:aspect-1 lg:aspect-1 rounded-[24px] sm:rounded-[32px] md:rounded-[40px] overflow-hidden bg-[#DCE7EC] shadow-xs group transition-all duration-300 max-w-2xl 3xl:max-w-2xl mx-auto">
                                             {imageUrl ? (
                                                 <img
                                                     src={imageUrl}

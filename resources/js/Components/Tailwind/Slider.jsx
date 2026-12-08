@@ -40,49 +40,68 @@ const SliderLarBis = React.lazy(() => import("./Sliders/SliderLarBis"));
 
 
 const Slider = ({ which, data, sliders, generals = [] }) => {
-    const seoSlider = sliders?.find((slide) => (slide.is_seo === true || slide.is_seo === 1) && slide.seo_h1);
+    // Si un slider está vinculado a una campaña (Tag) con productos asociados,
+    // su botón redirige a la tienda filtrada por esa etiqueta (/tienda?tag={tag_id}).
+    const resolvedSliders = React.useMemo(() => {
+        if (!Array.isArray(sliders)) return sliders;
+        return sliders.map((slide) => {
+            if (!slide) return slide;
+            const hasCampaignWithItems =
+                Boolean(slide.tag_id) &&
+                (Boolean(slide.campaign_tag_url) || Number(slide.tag?.items_count ?? 0) > 0);
+            if (hasCampaignWithItems) {
+                return {
+                    ...slide,
+                    button_link: slide.campaign_tag_url || `/tienda?tag=${slide.tag_id}`,
+                };
+            }
+            return slide;
+        });
+    }, [sliders]);
+
+    const seoSlider = resolvedSliders?.find((slide) => (slide.is_seo === true || slide.is_seo === 1) && slide.seo_h1);
 
     const getSlider = () => {
         switch (which) {
             case "SliderPremium":
                 return (
                     <SliderPremium
-                        items={sliders}
+                        items={resolvedSliders}
                         data={data}
                         generals={generals}
                     />
                 );
             case "SliderSimple":
-                return <SliderSimple data={data} items={sliders} />;
+                return <SliderSimple data={data} items={resolvedSliders} />;
             case "SliderSearch":
-                return <SliderSearch data={data} items={sliders} />;
+                return <SliderSearch data={data} items={resolvedSliders} />;
             case "SliderBoxed":
-                return <SliderBoxed data={data} sliders={sliders} />;
+                return <SliderBoxed data={data} sliders={resolvedSliders} />;
             case "SliderInteractive":
                 return (
                     <SliderInteractive
                         data={data}
-                        items={sliders}
+                        items={resolvedSliders}
                         generals={generals}
                     />
                 );
             case "SliderBananaLab":
-                return <SliderBananaLab data={data} items={sliders} />;
+                return <SliderBananaLab data={data} items={resolvedSliders} />;
             case "SliderJustImage":
-                return <SliderJustImage data={data} items={sliders} />;
+                return <SliderJustImage data={data} items={resolvedSliders} />;
             case "SliderBrandsPaani":
-                return <SliderBrandsPaani data={data} items={sliders} />;
+                return <SliderBrandsPaani data={data} items={resolvedSliders} />;
             case "SliderFeaturedMakita":
-                return <SliderFeaturedMakita data={data} items={sliders} />;
+                return <SliderFeaturedMakita data={data} items={resolvedSliders} />;
             case "SliderTwoColumnSwiper":
-                return <SliderTwoColumnSwiper data={data} items={sliders} />;
+                return <SliderTwoColumnSwiper data={data} items={resolvedSliders} />;
             case "SliderPideloPe":
-                return <SliderPideloPe data={data} items={sliders} />;
+                return <SliderPideloPe data={data} items={resolvedSliders} />;
             case "SliderMultivet":
                 return (
                     <SliderMultivet
                         data={data}
-                        items={sliders}
+                        items={resolvedSliders}
                         generals={generals}
                     />
                 );
@@ -90,7 +109,7 @@ const Slider = ({ which, data, sliders, generals = [] }) => {
                 return (
                     <SliderIbergruas
                         data={data}
-                        items={sliders}
+                        items={resolvedSliders}
                         generals={generals}
                     />
                 );
@@ -98,16 +117,16 @@ const Slider = ({ which, data, sliders, generals = [] }) => {
                 return (
                     <SliderProductBannerKatya
                         data={data}
-                        items={sliders}
+                        items={resolvedSliders}
                         generals={generals}
                     />
                 );
             case "SliderFirstClass":
-                return <SliderFirstClass data={data} sliders={sliders} />;
+                return <SliderFirstClass data={data} sliders={resolvedSliders} />;
             case "SliderLaPetaca":
                 return (
                     <SliderLaPetaca
-                        items={sliders}
+                        items={resolvedSliders}
                         data={data}
                         generals={generals}
                     />
@@ -115,7 +134,7 @@ const Slider = ({ which, data, sliders, generals = [] }) => {
             case "SliderLaPetacaContact":
                 return (
                     <SliderLaPetacaContact
-                        items={sliders}
+                        items={resolvedSliders}
                         data={data}
                         generals={generals}
                     />
@@ -123,7 +142,7 @@ const Slider = ({ which, data, sliders, generals = [] }) => {
             case "SliderHostinfinity":
                 return (
                     <SliderHostinfinity
-                        items={sliders}
+                        items={resolvedSliders}
                         data={data}
                         generals={generals}
                     />
@@ -131,7 +150,7 @@ const Slider = ({ which, data, sliders, generals = [] }) => {
             case "SliderHostinfinityV2":
                 return (
                     <SliderHostinfinityV2
-                        items={sliders}
+                        items={resolvedSliders}
                         data={data}
                         generals={generals}
                     />
@@ -139,7 +158,7 @@ const Slider = ({ which, data, sliders, generals = [] }) => {
             case "SliderFimesac":
                 return (
                     <SliderFimesac
-                        items={sliders}
+                        items={resolvedSliders}
                         data={data}
                         generals={generals}
                     />
@@ -147,7 +166,7 @@ const Slider = ({ which, data, sliders, generals = [] }) => {
             case "SliderNgs":
                 return (
                     <SliderNgs
-                        items={sliders}
+                        items={resolvedSliders}
                         data={data}
                         generals={generals}
                     />
@@ -156,7 +175,7 @@ const Slider = ({ which, data, sliders, generals = [] }) => {
             case "HeroRhino":
                 return (
                     <HeroRhino
-                        items={sliders}
+                        items={resolvedSliders}
                         data={data}
                         generals={generals}
                     />
@@ -164,7 +183,7 @@ const Slider = ({ which, data, sliders, generals = [] }) => {
             case "SliderLarBis":
                 return (
                     <SliderLarBis
-                        items={sliders}
+                        items={resolvedSliders}
                         data={data}
                         generals={generals}
                     />

@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import ItemsRest from "../../Actions/ItemsRest";
+import RecentlyViewedHelper from "../../Utils/RecentlyViewedHelper";
 
 const itemsRest = new ItemsRest();
 
@@ -81,10 +82,11 @@ const ProductDetail = ({
     textstatic,
     contacts,
 }) => {
-    // Registra la vista del producto al cargar el componente
+    // Registra la vista del producto al cargar el componente y lo guarda en el historial de vistos recientemente
     useEffect(() => {
         if (item?.id) {
             handleViewUpdate(item);
+            RecentlyViewedHelper.addProduct(item);
         }
     }, [item?.id]);
 

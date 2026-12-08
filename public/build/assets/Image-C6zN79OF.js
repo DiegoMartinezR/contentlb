@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/ImageSimple-IkamHVbW.js","assets/vendor-react-KJ4QV0zo.js"])))=>i.map(i=>d[i]);
+import{_ as e}from"./preload-helper-DAHR15QK.js";import{j as a,R as r}from"./vendor-react-KJ4QV0zo.js";const s=r.lazy(()=>e(()=>import("./ImageSimple-IkamHVbW.js"),__vite__mapDeps([0,1]))),l=({which:e,data:r})=>"ImageSimple"===e?a.jsx(s,{data:r}):a.jsxs("div",{className:"w-full px-[5%] replace-max-w-here p-4 mx-auto",children:["- No Hay componente ",a.jsx("b",{children:e})," -"]});export{l as default};

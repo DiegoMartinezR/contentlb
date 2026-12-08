@@ -46,6 +46,24 @@ class BannerController extends BasicController
             ->orderBy('created_at', 'asc');
     }
 
+    public function getPublicBanners(Request $request): HttpResponse|ResponseFactory
+    {
+        $response = new Response();
+        try {
+            $banners = Banner::where('component', 'banner')
+                ->where('visible', true)
+                ->orderBy('created_at', 'asc')
+                ->get();
+            $response->status = 200;
+            $response->message = 'Banners retrieved successfully';
+            $response->data = $banners;
+        } catch (\Throwable $th) {
+            $response->status = 400;
+            $response->message = $th->getMessage();
+        }
+        return response($response->toArray(), $response->status);
+    }
+
     public function save(Request $request): HttpResponse|ResponseFactory
     {
         $response = new Response();

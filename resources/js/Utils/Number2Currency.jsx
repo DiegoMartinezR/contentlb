@@ -1,4 +1,5 @@
 import General from './General';
+import { getActiveCurrency, getCurrencySymbol } from './PriceHelper';
 
 const Number2Currency = (number, currency = 'en-US') => {
   return (Number(number) || 0)
@@ -8,16 +9,8 @@ const Number2Currency = (number, currency = 'en-US') => {
     })
 }
 
-export const CurrencySymbol = () => {
-  const currency = General.get('currency') || 'pen';
-  switch (currency) {
-    case 'usd':
-      return '$';
-    case 'pen':
-      return 'S/';
-    default:
-      return 'S/';
-  }
+export const CurrencySymbol = (customCurrency = null) => {
+  return getCurrencySymbol(customCurrency);
 }
 
 export default Number2Currency

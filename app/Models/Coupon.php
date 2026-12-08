@@ -30,12 +30,15 @@ class Coupon extends Model
         'applicable_categories',
         'applicable_products',
         'maximum_discount',
-        'first_purchase_only'
+        'first_purchase_only',
+        'rules_compatibility_type',
+        'applicable_discount_rules'
     ];
 
     protected $casts = [
         'applicable_categories' => 'array',
         'applicable_products' => 'array',
+        'applicable_discount_rules' => 'array',
         'starts_at' => 'datetime',
         'expires_at' => 'datetime',
         'active' => 'boolean',
@@ -98,19 +101,60 @@ class Coupon extends Model
     }
 
     // Methods
-    public function canBeUsedBy($userId, $cartTotal = 0, $categoryIds = [], $productIds = [])
+    public function canBeUsedBy($userId, $cartTotal = 0, $categoryIds = [], $productIds = [], $appliedRuleIds = [], string $currency = 'PEN')
     {
         // Verificar si el cupón está disponible
         if (!$this->is_available) {
-            return ['valid' => false, 'message' => 'El cupón no está disponible.'];
+            return ['valid' => false, 'message' => 'El cupón no está disponible o ha expirado.'];
         }
 
-        // Verificar monto mínimo
-        if ($cartTotal < $this->minimum_amount) {
+        // Verificar monto mínimo adaptado a la moneda
+        $currency = strtoupper($currency);
+        $minAmount = (float) $this->minimum_amount;
+        $currencySymbol = 'S/. ';
+        if ($currency === 'USD') {
+            $rate = \App\Helpers\PriceHelper::getExchangeRate();
+            $minAmount = round($minAmount / $rate, 2);
+            $currencySymbol = '$ ';
+        }
+
+        if ($cartTotal < $minAmount) {
             return [
                 'valid' => false,
-                'message' => "El monto mínimo para usar este cupón es S/. " . number_format($this->minimum_amount, 2)
+                'message' => "El monto mínimo para usar este cupón es {$currencySymbol}" . number_format($minAmount, 2)
             ];
+        }
+
+        // Verificar compatibilidad con reglas de descuento
+        $appliedRuleIds = array_values(array_filter(array_map('strval', (array) $appliedRuleIds)));
+        if (!empty($appliedRuleIds)) {
+            $compType = $this->rules_compatibility_type ?? 'all';
+            $configuredRules = array_values(array_filter(array_map('strval', (array) ($this->applicable_discount_rules ?? []))));
+
+            if ($compType === 'none') {
+                return [
+                    'valid' => false,
+                    'message' => 'Este cupón no se puede combinar con promociones o reglas de descuento aplicadas.'
+                ];
+            } elseif ($compType === 'only_specific') {
+                // Solo se permite si todas las reglas aplicadas en el carrito están en la lista permitida
+                $nonAllowed = array_diff($appliedRuleIds, $configuredRules);
+                if (!empty($nonAllowed)) {
+                    return [
+                        'valid' => false,
+                        'message' => 'Este cupón no es combinable con una o más promociones aplicadas en tu carrito.'
+                    ];
+                }
+            } elseif ($compType === 'except_specific') {
+                // No se permite si alguna regla aplicada en el carrito está en la lista excluida
+                $disallowed = array_intersect($appliedRuleIds, $configuredRules);
+                if (!empty($disallowed)) {
+                    return [
+                        'valid' => false,
+                        'message' => 'Este cupón no se puede aplicar junto con las promociones actuales de tu carrito.'
+                    ];
+                }
+            }
         }
 
         // Verificar límite por usuario (requiere implementar la tabla de usos)
@@ -135,18 +179,24 @@ class Coupon extends Model
         return ['valid' => true, 'message' => 'Cupón válido.'];
     }
 
-    public function calculateDiscount($amount)
+    public function calculateDiscount($amount, string $currency = 'PEN')
     {
         $discount = 0;
+        $currency = strtoupper($currency);
+        $rate = ($currency === 'USD') ? \App\Helpers\PriceHelper::getExchangeRate() : 1.0;
 
         if ($this->type === 'percentage') {
             $discount = ($amount * $this->value) / 100;
             // Aplicar descuento máximo si está definido
-            if ($this->maximum_discount && $discount > $this->maximum_discount) {
-                $discount = $this->maximum_discount;
+            if ($this->maximum_discount) {
+                $maxDiscount = ($currency === 'USD') ? ($this->maximum_discount / $rate) : $this->maximum_discount;
+                if ($discount > $maxDiscount) {
+                    $discount = $maxDiscount;
+                }
             }
         } else {
-            $discount = min($this->value, $amount); // No puede ser mayor al total
+            $fixedValue = ($currency === 'USD') ? ($this->value / $rate) : $this->value;
+            $discount = min($fixedValue, $amount); // No puede ser mayor al total
         }
 
         return round($discount, 2);

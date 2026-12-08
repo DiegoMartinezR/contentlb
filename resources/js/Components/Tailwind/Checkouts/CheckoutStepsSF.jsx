@@ -56,7 +56,9 @@ export default function CheckoutStepsSF({
 
     // Calcular IGV y Percepción según la configuración de productos y categorías
     const igvGeneral = generals.find(g => g.correlative === "igv_checkout");
-    const igvRate = parseFloat(igvGeneral?.description) || 18;
+    const igvTypeGeneral = generals.find(g => g.correlative === "igv_type");
+    const igvRate = (igvGeneral?.description !== undefined && igvGeneral?.description !== null && igvGeneral?.description !== '') ? parseFloat(igvGeneral.description) : (Global?.IGV_RATE !== undefined ? Global.IGV_RATE : 18);
+    const igvType = (igvTypeGeneral?.description || Global?.IGV_TYPE) === 'added' ? 'added' : 'included';
 
     let subTotal = 0;
     let igv = 0;
@@ -74,9 +76,11 @@ export default function CheckoutStepsSF({
 
         subTotal += lineTotal;
 
-        // Lógica inclusiva: extraemos el IGV del precio que ya lo tiene
+        // Lógica según modalidad: agregada (se calcula sobre el precio) o inclusiva (se extrae del precio)
         const isTaxable = cartItem.is_taxable !== undefined ? cartItem.is_taxable : product?.is_taxable;
-        const lineIgv = isTaxable ? lineTotal - lineTotal / (1 + (igvRate / 100)) : 0;
+        const lineIgv = isTaxable 
+            ? (igvType === 'added' ? lineTotal * (igvRate / 100) : lineTotal - lineTotal / (1 + (igvRate / 100))) 
+            : 0;
         igv += lineIgv;
 
         if (product?.category?.is_perception_taxable) {
@@ -187,16 +191,28 @@ export default function CheckoutStepsSF({
         return { cost: 0, description: "" };
     };
 
-    // Calcular total final con todos los descuentos (Lógica Inclusiva)
-    const totalWithoutDiscounts =
-        Number(subTotal) +
-        Number(perception) +
-        Number(packagingAmount) +
-        parseFloat(envio) +
-        parseFloat(additionalShippingCost);
+    // Calcular total final con todos los descuentos
     const totalAllDiscounts =
         couponDiscount + automaticDiscountTotal + descuentofinal;
-    const totalFinal = Math.max(0, totalWithoutDiscounts - totalAllDiscounts);
+    const productsAfterDiscounts = Math.max(0, subTotal - totalAllDiscounts);
+    const totalShipping = parseFloat(envio) + parseFloat(additionalShippingCost);
+    const taxableTotal = productsAfterDiscounts + totalShipping;
+    
+    // IGV calculado sobre el total luego de descuentos y envío
+    const finalIgv = igvRate > 0 
+        ? (igvType === 'added' 
+            ? parseFloat((taxableTotal * (igvRate / 100)).toFixed(2)) 
+            : parseFloat((taxableTotal - (taxableTotal / (1 + (igvRate / 100)))).toFixed(2))) 
+        : 0;
+
+    const addedIgv = (igvRate > 0 && igvType === 'added') ? finalIgv : 0;
+    const totalWithoutDiscounts =
+        Number(subTotal) +
+        Number(igvType === 'added' ? (subTotal + totalShipping) * (igvRate / 100) : 0) +
+        Number(perception) +
+        Number(packagingAmount) +
+        totalShipping;
+    const totalFinal = Math.max(0, taxableTotal + addedIgv + Number(perception) + Number(packagingAmount));
 
     const [sale, setSale] = useState([]);
     const [code, setCode] = useState([]);
@@ -219,13 +235,13 @@ export default function CheckoutStepsSF({
     useEffect(() => {
         setSale((prev) => ({
             ...prev,
-            subtotal: subTotal - igv,
-            igv: igv,
+            subtotal: igvType === 'added' ? subTotal : subTotal - finalIgv,
+            igv: finalIgv,
             perception: perception,
             packaging: packagingAmount,
             total: totalPrice,
         }));
-    }, [subTotal, igv, perception, packagingAmount, totalPrice]);
+    }, [subTotal, finalIgv, perception, packagingAmount, totalPrice, igvType]);
 
     useEffect(() => {
         if (code) {
@@ -373,10 +389,10 @@ export default function CheckoutStepsSF({
                         setCart={setCart}
                         user={user}
                         onContinue={handleContinueToShipping}
-                        subTotal={subTotal - igv}
+                        subTotal={igvType === 'added' ? subTotal : subTotal - igv}
                         totalPrice={totalPrice}
                         envio={envio}
-                        igv={igv}
+                        igv={finalIgv}
                         perception={perception}
                         packagingOptions={packagingOptions}
                         selectedPackaging={selectedPackaging}
@@ -405,11 +421,11 @@ export default function CheckoutStepsSF({
                         setCart={setCart}
                         onContinue={() => handleStepChange(3)}
                         noContinue={() => handleStepChange(1)}
-                        subTotal={subTotal - igv}
+                        subTotal={igvType === 'added' ? subTotal : subTotal - igv}
                         totalPrice={totalPrice}
                         envio={envio}
                         setEnvio={setEnvio}
-                        igv={igv}
+                        igv={finalIgv}
                         perception={perception}
                         packagingAmount={packagingAmount}
                         selectedPackaging={selectedPackaging}
@@ -454,10 +470,10 @@ export default function CheckoutStepsSF({
                         setCart={setCart}
                         delivery={delivery}
                         cart={sale}
-                        subTotal={subTotal - igv}
+                        subTotal={igvType === 'added' ? subTotal : subTotal - igv}
                         totalPrice={totalPrice}
                         envio={envio}
-                        igv={igv}
+                        igv={finalIgv}
                         totalFinal={totalFinal}
                         descuentofinal={descuentofinal}
                         setDescuentoFinal={setDescuentoFinal}

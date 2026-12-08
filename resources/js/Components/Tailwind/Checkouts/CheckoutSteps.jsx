@@ -9,9 +9,22 @@ import HtmlContent from "../../../Utils/HtmlContent";
 import { X } from "lucide-react";
 import useEcommerceTracking from "../../../Hooks/useEcommerceTracking";
 import Swal from "sweetalert2";
+import { getActiveCurrency, resolveItemPrices, convertPenToActiveCurrency } from "../../../Utils/PriceHelper";
 
 export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items, generals,data, categorias }) {
     const [currentStep, setCurrentStep] = useState(1);
+
+    // Moneda activa
+    const [activeCurrency, setActiveCurrency] = useState(() => getActiveCurrency());
+    useEffect(() => {
+        const handleCurrencyChange = (e) => {
+            if (e?.detail?.currency) {
+                setActiveCurrency(e.detail.currency);
+            }
+        };
+        window.addEventListener('currency-changed', handleCurrencyChange);
+        return () => window.removeEventListener('currency-changed', handleCurrencyChange);
+    }, []);
     
     // Debug: Monitorear cambios en el carrito
     useEffect(() => {
@@ -24,21 +37,17 @@ export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items
         }
     }, [cart, currentStep]);
     
-    // Función para calcular precio correcto según tipo de producto
+    // Función para calcular precio regular y precio oferta según tipo de producto y moneda
+    const getRegularItemPrice = (item) => {
+        const prices = resolveItemPrices(item, activeCurrency);
+        return prices.price;
+    };
+
     const getItemPrice = (item) => {
-        if (item.type === 'combo') {
-            return item.final_price || item.price;
-        } else {
-            return item.final_price;
-        }
+        const prices = resolveItemPrices(item, activeCurrency);
+        return prices.final_price;
     };
     
-    const totalPrice = cart.reduce((acc, item) => {
-        const itemPrice = getItemPrice(item);
-        return acc + (itemPrice * item.quantity);
-    }, 0);
-    
-  
     // Hook de tracking
     const { 
         trackCheckoutPageView, 
@@ -47,31 +56,7 @@ export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items
         resetTracking
     } = useEcommerceTracking();
     
-    // Corregir cálculo del IGV y subtotal
-    const subTotal = parseFloat((totalPrice / 1.18).toFixed(2));
-    const igv = parseFloat((totalPrice - subTotal).toFixed(2));
     const [envio, setEnvio] = useState(0);
-    
-    // Cálculos de importación
-    // Flete
-    const pesoTotal = cart.reduce((acc, item) => {
-        const weight = Number(item.weight) || 0;
-        return acc + weight * item.quantity; // Peso total considerando cantidad
-    }, 0);
-    
-    const costoxpeso = Number(generals?.find(x => x.correlative === 'importation_flete')?.description) || 0;
-    const fleteTotal = costoxpeso > 0 ? pesoTotal * costoxpeso : 0;
-    
-    // Seguro de importación
-    const seguroImportacion = (Number(generals?.find(x => x.correlative === 'importation_seguro')?.description) || 0) / 100;
-    const seguroImportacionTotal = subTotal * seguroImportacion;
-    
-    // CIF (Cost, Insurance, Freight)
-    const CIF = parseFloat(subTotal) + parseFloat(fleteTotal) + parseFloat(seguroImportacionTotal);
-    
-    // Derecho arancelario
-    const derechoArancelario = (Number(generals?.find(x => x.correlative === 'importation_derecho_arancelario')?.description) || 0) / 100;
-    const derechoArancelarioTotal = CIF * derechoArancelario;
     
     // Estados para el cupón
     const [couponDiscount, setCouponDiscount] = useState(0);
@@ -80,21 +65,154 @@ export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items
     // Estados para descuentos automáticos
     const [automaticDiscounts, setAutomaticDiscounts] = useState([]);
     const [automaticDiscountTotal, setAutomaticDiscountTotal] = useState(0);
+    const [cartDiscountDetails, setCartDiscountDetails] = useState(null);
+
+    // Totales base de productos
+    const baseRegularProductsTotal = cart.reduce((acc, item) => {
+        return acc + (getRegularItemPrice(item) * (item.quantity || 1));
+    }, 0);
+    const baseOfferProductsTotal = cart.reduce((acc, item) => {
+        return acc + (getItemPrice(item) * (item.quantity || 1));
+    }, 0);
+
+    // Descuento en catálogo base (precio regular - precio oferta)
+    const rawCatalogOfferDiscount = Math.max(0, parseFloat((baseRegularProductsTotal - baseOfferProductsTotal).toFixed(2)));
+
+    // Descuentos por regla de descuento aplicados (excluyendo la entrada de catálogo si existiera)
+    const ruleDiscountsOnly = (automaticDiscounts || []).filter(d => d.id !== 'catalog_offer_discount');
+    const ruleDiscountsSum = ruleDiscountsOnly.reduce((sum, d) => sum + (parseFloat(d.amount) || 0), 0);
+
+    // Monto total de descuento por productos que ya venían en oferta:
+    // Descuento total automáticos - descuentos por regla de descuento aplicados
+    const calculatedOfferDiff = (cartDiscountDetails?.total_discount !== undefined && cartDiscountDetails?.total_discount !== null && cartDiscountDetails?.total_discount > 0)
+        ? parseFloat((cartDiscountDetails.total_discount - ruleDiscountsSum).toFixed(2))
+        : 0;
+    const catalogOfferDiscount = calculatedOfferDiff > 0 ? calculatedOfferDiff : rawCatalogOfferDiscount;
+
+    // Lista completa de descuentos automáticos aplicada (reglas + descuento por productos en oferta)
+    const allAutomaticDiscounts = [...ruleDiscountsOnly];
+    if (catalogOfferDiscount > 0) {
+        allAutomaticDiscounts.push({
+            id: 'catalog_offer_discount',
+            name: 'Productos en oferta',
+            description: 'Ahorro aplicado por productos con precio de oferta en catálogo',
+            amount: catalogOfferDiscount,
+            type: 'fixed'
+        });
+    }
+
+    const effectiveAutomaticDiscountTotal = parseFloat(
+        (ruleDiscountsSum + (catalogOfferDiscount > 0 ? catalogOfferDiscount : 0)).toFixed(2)
+    );
+
+    const productsTotal = baseRegularProductsTotal;
+
+    // Configuración dinámica de IGV desde generals (pestaña Envío y Facturación)
+    const igvCheckoutDesc = generals?.find(x => x.correlative === 'igv_checkout')?.description ?? Global?.IGV_CHECKOUT;
+    const igvTypeDesc = generals?.find(x => x.correlative === 'igv_type')?.description ?? Global?.IGV_TYPE;
+
+    const igvRate = (igvCheckoutDesc !== undefined && igvCheckoutDesc !== null && igvCheckoutDesc !== '')
+        ? parseFloat(igvCheckoutDesc)
+        : (Global?.IGV_RATE !== undefined ? Global.IGV_RATE : 18);
+    const igvType = igvTypeDesc === 'added' ? 'added' : 'included';
+
+    // Descuentos totales aplicados a los productos
+    const totalAllDiscounts = couponDiscount + effectiveAutomaticDiscountTotal;
+    const productsAfterDiscounts = Math.max(0, productsTotal - totalAllDiscounts);
+
+    // Cálculos de importación
+    // Flete
+    const pesoTotal = cart.reduce((acc, item) => {
+        const weight = Number(item.weight) || 0;
+        return acc + weight * item.quantity; // Peso total considerando cantidad
+    }, 0);
     
-    // Calcular total final con todos los descuentos e importaciones
-    const totalWithoutDiscounts = subTotal + igv + parseFloat(envio) + parseFloat(seguroImportacionTotal) + parseFloat(derechoArancelarioTotal);
-    const totalAllDiscounts = couponDiscount + automaticDiscountTotal;
-    const totalFinal = Math.max(0, totalWithoutDiscounts - totalAllDiscounts);
+    const costoxpesoRaw = Number(generals?.find(x => x.correlative === 'importation_flete')?.description) || 0;
+    const costoxpeso = activeCurrency === 'usd' ? convertPenToActiveCurrency(costoxpesoRaw, 'usd') : costoxpesoRaw;
+    const fleteTotal = costoxpeso > 0 ? pesoTotal * costoxpeso : 0;
+    
+    // Seguro de importación
+    const seguroImportacion = (Number(generals?.find(x => x.correlative === 'importation_seguro')?.description) || 0) / 100;
+    const seguroImportacionTotal = productsAfterDiscounts * seguroImportacion;
+    
+    // CIF (Cost, Insurance, Freight)
+    const CIF = parseFloat(productsAfterDiscounts) + parseFloat(fleteTotal) + parseFloat(seguroImportacionTotal);
+    
+    // Derecho arancelario
+    const derechoArancelario = (Number(generals?.find(x => x.correlative === 'importation_derecho_arancelario')?.description) || 0) / 100;
+    const derechoArancelarioTotal = CIF * derechoArancelario;
+
+    const shippingAmount = parseFloat(envio) || 0;
+    const importationExtra = parseFloat(seguroImportacionTotal) + parseFloat(derechoArancelarioTotal);
+
+    // Base gravable: Total luego de aplicados todos los descuentos y el costo de envío
+    const taxableTotal = productsAfterDiscounts + shippingAmount + importationExtra;
+
+    // Cálculo dinámico de Subtotal e IGV según modalidad y tasa
+    let subTotal = 0;
+    let igv = 0;
+    let addedIgv = 0;
+    let totalFinal = 0;
+    let totalWithoutDiscounts = 0;
+
+    if (igvRate <= 0) {
+        subTotal = parseFloat(productsTotal.toFixed(2));
+        igv = 0;
+        addedIgv = 0;
+        totalFinal = parseFloat(taxableTotal.toFixed(2));
+        totalWithoutDiscounts = productsTotal + shippingAmount + importationExtra;
+    } else if (igvType === 'added') {
+        // Modalidad Exclusiva: Precios sin IGV.
+        // El IGV se calcula sobre el total luego de aplicados todos los descuentos y el costo de envío
+        subTotal = parseFloat(productsTotal.toFixed(2));
+        igv = parseFloat((taxableTotal * (igvRate / 100)).toFixed(2));
+        addedIgv = igv;
+        totalFinal = parseFloat((taxableTotal + addedIgv).toFixed(2));
+        const undiscountedBase = productsTotal + shippingAmount + importationExtra;
+        const undiscountedIgv = parseFloat((undiscountedBase * (igvRate / 100)).toFixed(2));
+        totalWithoutDiscounts = parseFloat((undiscountedBase + undiscountedIgv).toFixed(2));
+    } else {
+        // Modalidad Inclusiva: Precios ya incluyen IGV.
+        // El IGV se desglosa del total luego de aplicados todos los descuentos y el costo de envío
+        const divisor = 1 + (igvRate / 100);
+        const netBase = parseFloat((taxableTotal / divisor).toFixed(2));
+        igv = parseFloat((taxableTotal - netBase).toFixed(2));
+        addedIgv = 0;
+        subTotal = parseFloat(productsTotal.toFixed(2));
+        totalFinal = parseFloat(taxableTotal.toFixed(2));
+        totalWithoutDiscounts = productsTotal + shippingAmount + importationExtra;
+    }
     
     const [sale, setSale] = useState([]);
     const [code, setCode] = useState([]);
     const [delivery, setDelivery] = useState([]);
 
-    // Detectar código de compra en la URL (para mostrar la confirmación al recargar)
+    // Detectar código de compra en la URL (para mostrar la confirmación al recargar o retorno de pasarelas como Powerpay)
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
-        const urlCode = params.get("code");
-        if (urlCode) {
+        const urlCode = params.get("code") || params.get("external_id");
+        const status = params.get("status");
+        const gateway = params.get("gateway");
+
+        if (status === 'Processed' && urlCode) {
+            setCode(urlCode);
+            setCurrentStep(3);
+            setCart([]);
+            if (typeof window !== 'undefined') {
+                window.history.replaceState({}, document.title, window.location.pathname + `?code=${urlCode}`);
+            }
+        } else if ((status === 'Canceled' || status === 'Expired') && gateway === 'powerpay') {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Pago no completado',
+                text: 'El proceso de financiamiento con Powerpay fue cancelado o expiró. Puedes intentar nuevamente o seleccionar otro medio de pago.',
+                confirmButtonText: 'Entendido'
+            });
+            setCurrentStep(2);
+            if (typeof window !== 'undefined') {
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
+        } else if (urlCode) {
             setCode(urlCode);
             setCurrentStep(3);
         }
@@ -191,7 +309,7 @@ export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items
     const closeModal = () => setModalOpen(null);
 
     return (
-        <div id={data?.element_id || null} className="min-h-screen bg-[#F7F9FB] py-4 md:py-12 px-2 sm:px-primary 2xl:px-0 2xl:max-w-7xl mx-auto">
+        <div id={data?.element_id || null} className="min-h-screen py-4 md:py-12 px-2 sm:px-primary 2xl:px-0 2xl:max-w-7xl mx-auto mt-24">
             <div className="bg-white p-3 md:p-8 rounded-lg md:rounded-xl shadow-sm">
                 {/* Steps indicator */}
                 <div className="mb-4 md:mb-8">
@@ -202,7 +320,7 @@ export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items
                             onClick={() => currentStep === 2 && handleStepChange(1)}
                         >
                             <span className="bg-primary text-white w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs md:text-sm">1</span>
-                            <span className="text-[10px] md:text-sm text-center">Carrito</span>
+                            <span className="text-xs md:text-sm text-center">Carrito</span>
                         </div>
                         <div className="mb-4 lg:mb-0 flex-1 h-[2px] bg-gray-200 relative">
                             <div className="absolute inset-0 bg-primary transition-all duration-500" style={{ width: currentStep > 1 ? "100%" : "0%" }} />
@@ -211,7 +329,7 @@ export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items
                         {/* Paso 2 - No clickeable */}
                         <div className={`flex flex-col items-center md:flex-row md:items-center gap-1 md:gap-2 ${currentStep > 1 ? "customtext-primary font-medium" : "customtext-neutral-dark"}`}>
                             <span className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs md:text-sm ${currentStep > 1 ? "bg-primary text-white" : "bg-white customtext-primary"}`}>2</span>
-                            <span className="text-[10px] md:text-sm text-center">Envío</span>
+                            <span className="text-xs md:text-sm text-center">Envío y Pago</span>
                         </div>
                         <div className="mb-4 lg:mb-0 flex-1 h-[2px] bg-gray-200 relative">
                             <div className="absolute inset-0 bg-primary transition-all duration-500" style={{ width: currentStep > 2 ? "100%" : "0%" }} />
@@ -220,7 +338,7 @@ export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items
                         {/* Paso 3 - No clickeable */}
                         <div className={`flex flex-col items-center md:flex-row md:items-center gap-1 md:gap-2 ${currentStep === 3 ? "customtext-primary font-medium" : "customtext-neutral-dark"}`}>
                             <span className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs md:text-sm ${currentStep === 3 ? "bg-primary text-white" : "bg-white customtext-primary"}`}>3</span>
-                            <span className="text-[10px] md:text-sm text-center">Confirmación</span>
+                            <span className="text-xs md:text-sm text-center">Confirmación</span>
                         </div>
                     </div>
                 </div>
@@ -241,10 +359,11 @@ export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items
                         totalFinal={totalFinal}
                         openModal={openModal}
                         categorias={categorias}
-                        automaticDiscounts={automaticDiscounts}
+                        automaticDiscounts={allAutomaticDiscounts}
                         setAutomaticDiscounts={setAutomaticDiscounts}
-                        automaticDiscountTotal={automaticDiscountTotal}
+                        automaticDiscountTotal={effectiveAutomaticDiscountTotal}
                         setAutomaticDiscountTotal={setAutomaticDiscountTotal}
+                        setCartDiscountDetails={setCartDiscountDetails}
                         totalWithoutDiscounts={totalWithoutDiscounts}
                         generals={generals}
                     />
@@ -275,9 +394,9 @@ export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items
                         openModal={openModal}
                         setCouponDiscount={setCouponDiscount}
                         setCouponCode={setCouponCode}
-                        automaticDiscounts={automaticDiscounts}
+                        automaticDiscounts={allAutomaticDiscounts}
                         setAutomaticDiscounts={setAutomaticDiscounts}
-                        automaticDiscountTotal={automaticDiscountTotal}
+                        automaticDiscountTotal={effectiveAutomaticDiscountTotal}
                         setAutomaticDiscountTotal={setAutomaticDiscountTotal}
                         totalWithoutDiscounts={totalWithoutDiscounts}
                         conversionScripts={conversionScripts}
@@ -303,8 +422,8 @@ export default function CheckoutSteps({ cart, setCart, user, ubigeos = [], items
                         totalFinal={totalFinal}
                         couponDiscount={couponDiscount}
                         couponCode={couponCode}
-                        automaticDiscounts={automaticDiscounts}
-                        automaticDiscountTotal={automaticDiscountTotal}
+                        automaticDiscounts={allAutomaticDiscounts}
+                        automaticDiscountTotal={effectiveAutomaticDiscountTotal}
                         totalWithoutDiscounts={totalWithoutDiscounts}
                         conversionScripts={conversionScripts}
                         setConversionScripts={setConversionScripts}

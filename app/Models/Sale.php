@@ -42,6 +42,8 @@ class Sale extends Model
         'reference',
         'comment',
         'amount',
+        'currency',
+        'exchange_rate',
         'delivery',
         'additional_shipping_cost',
         'additional_shipping_description',

@@ -23,10 +23,14 @@ class CouponController extends BasicController
     {
         $categories = Category::where('status', 1)->get();
         $products = Item::select('id', 'name')->where('visible', 1)->get();
+        $discountRules = \App\Models\DiscountRule::select('id', 'name', 'rule_type', 'active')
+            ->orderBy('name')
+            ->get();
 
         return [
             'categories' => $categories,
-            'products' => $products
+            'products' => $products,
+            'discountRules' => $discountRules
         ];
     }
 
@@ -43,8 +47,11 @@ class CouponController extends BasicController
                 'cart_total' => 'nullable|numeric|min:0',
                 'category_ids' => 'nullable|array',
                 'product_ids' => 'nullable|array',
+                'applied_rule_ids' => 'nullable|array',
+                'currency' => 'nullable|string',
             ]);
 
+            $currency = strtoupper($request->get('currency', 'PEN'));
             $coupon = Coupon::where('code', strtoupper($request->code))->first();
 
             if (!$coupon) {
@@ -62,11 +69,13 @@ class CouponController extends BasicController
                 auth()->id(),
                 $request->get('cart_total', 0),
                 $request->get('category_ids', []),
-                $request->get('product_ids', [])
+                $request->get('product_ids', []),
+                $request->get('applied_rule_ids', []),
+                $currency
             );
 
             if ($validation['valid']) {
-                $discount = $coupon->calculateDiscount($request->get('cart_total', 0));
+                $discount = $coupon->calculateDiscount($request->get('cart_total', 0), $currency);
                 return response()->json([
                     'status' => 200,
                     'message' => 'Cupón válido',
@@ -74,7 +83,8 @@ class CouponController extends BasicController
                         'valid' => true,
                         'message' => $validation['message'],
                         'coupon' => $coupon,
-                        'discount' => $discount
+                        'discount' => $discount,
+                        'currency' => $currency
                     ]
                 ], 200);
             } else {

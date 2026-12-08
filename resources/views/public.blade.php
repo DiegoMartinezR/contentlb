@@ -3,7 +3,10 @@ $component = Route::currentRouteName();
 $currentUrl = request()->url();
 $isCheckout = ($page->correlative ?? '') === 'checkout' || 
               ($page->component ?? '') === 'checkout' || 
-              (str_contains($currentUrl, '/checkout') && !str_contains($currentUrl, '/admin'));
+              (strtolower($page->name ?? '') === 'checkout') ||
+              (str_contains($currentUrl, '/checkout') && !str_contains($currentUrl, '/admin')) ||
+              (str_contains($currentUrl, '/cart') && !str_contains($currentUrl, '/admin')) ||
+              (str_contains($currentUrl, '/carrito') && !str_contains($currentUrl, '/admin'));
 @endphp
 
 <!DOCTYPE html>
@@ -699,6 +702,52 @@ $isCheckout = ($page->correlative ?? '') === 'checkout' ||
         window.OPENPAY_MERCHANT_ID = "<?php echo $openpayMerchantId; ?>";
         window.OPENPAY_PUBLIC_KEY = "<?php echo $openpayPublicKey; ?>";
         window.OPENPAY_SANDBOX_MODE = <?php echo $openpayIsSandbox ? 'true' : 'false'; ?>;
+    </script>
+    @endif
+
+    @php
+    $izipayEnabledRaw = $generals->where('correlative', 'checkout_izipay')->first()?->description ?? 'false';
+    $izipayEnabled = in_array(strtolower($izipayEnabledRaw), ['true', '1', 'on', 'yes', 'si', 'enabled']);
+    $izipayPublicKey = $generals->where('correlative', 'checkout_izipay_public_key')->first()?->description ?? '';
+    $izipayClientId = $generals->where('correlative', 'checkout_izipay_client_id')->first()?->description ?? '';
+    $izipayName = $generals->where('correlative', 'checkout_izipay_name')->first()?->description ?? 'Izipay - Tarjetas y Billeteras';
+    $izipayIsSandbox = $generals->where('correlative', 'checkout_izipay_sandbox_mode')->first()?->description ?? 'true';
+    $izipayIsSandbox = in_array(strtolower($izipayIsSandbox), ['true', '1', 'on', 'yes', 'si']);
+    $izipaySupportsUsd = $generals->where('correlative', 'checkout_izipay_supports_usd')->first()?->description ?? 'false';
+    $izipaySupportsUsd = in_array(strtolower($izipaySupportsUsd), ['true', '1', 'on', 'yes', 'si']);
+    $izipayCommission = $generals->where('correlative', 'checkout_izipay_commission')->first()?->description ?? '0';
+    @endphp
+    @if($izipayEnabled && ($izipayClientId || $izipayPublicKey))
+    <!-- Izipay Digital / Punto Web SDK (Nuevo Botón de Pagos) -->
+    @php
+    $izipaySdkUrl = $izipayIsSandbox ? 'https://sandbox-checkout.izipay.pe/payments/v1/js/index.js' : 'https://checkout.izipay.pe/payments/v1/js/index.js';
+    @endphp
+    <script type="text/javascript" src="<?php echo $izipaySdkUrl; ?>"></script>
+
+    @if(str_contains($izipayPublicKey, 'publickey_'))
+    <!-- Krypton Client Library de Izipay Web Core (Lyra) -->
+    <script type="text/javascript"
+        src="https://static.micuentaweb.pe/static/js/krypton-client/V4.0/stable/kr-payment-form.min.js"
+        kr-public-key="<?php echo $izipayPublicKey; ?>"
+        kr-post-url-success=""
+        kr-language="es-ES">
+    </script>
+    <link rel="stylesheet" href="https://static.micuentaweb.pe/static/js/krypton-client/V4.0/ext/classic.css">
+    <script type="text/javascript" src="https://static.micuentaweb.pe/static/js/krypton-client/V4.0/ext/classic.js"></script>
+    @endif
+
+    <script type="text/javascript">
+        window.IZIPAY_ENABLED = true;
+        window.IZIPAY_PUBLIC_KEY = "<?php echo $izipayPublicKey; ?>";
+        window.IZIPAY_CLIENT_ID = "<?php echo $izipayClientId; ?>";
+        window.IZIPAY_NAME = "<?php echo addslashes($izipayName); ?>";
+        window.IZIPAY_SANDBOX_MODE = <?php echo $izipayIsSandbox ? 'true' : 'false'; ?>;
+        window.IZIPAY_SUPPORTS_USD = <?php echo $izipaySupportsUsd ? 'true' : 'false'; ?>;
+        window.IZIPAY_COMMISSION = <?php echo (float)$izipayCommission; ?>;
+    </script>
+    @else
+    <script type="text/javascript">
+        window.IZIPAY_ENABLED = false;
     </script>
     @endif
     @else

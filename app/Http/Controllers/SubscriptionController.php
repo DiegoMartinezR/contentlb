@@ -14,13 +14,22 @@ class SubscriptionController extends BasicController
 
     public function beforeSave(Request $request)
     {
-        $provider = Text::getEmailProvider($request->email);
-        $subscription = $this->model::select('id', 'status')->where('description', $request->email)->first();
+        $request->validate([
+            'email' => 'required|email|max:255',
+        ], [
+            'email.required' => 'El correo electrónico es obligatorio.',
+            'email.email' => 'Ingresa un correo electrónico válido.',
+            'email.max' => 'El correo electrónico no debe superar los 255 caracteres.',
+        ]);
+
+        $email = trim($request->email);
+        $provider = Text::getEmailProvider($email);
+        $subscription = $this->model::select('id', 'status')->where('description', $email)->first();
 
         return [
             'id' => $subscription->id ?? null,
             'name' => $provider,
-            'description' => $request->email,
+            'description' => $email,
             'status' => $subscription ? true : ($request->status ?? true)
         ];
     }

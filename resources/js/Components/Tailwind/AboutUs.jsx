@@ -14,6 +14,7 @@ const AboutWebQuirurgica = React.lazy(
 );
 const AboutRainstar = React.lazy(() => import("./AboutUs/AboutRainstar"));
 const AboutMiBalon = React.lazy(() => import("./AboutUs/AboutMiBalon"));
+const AboutLarbis = React.lazy(() => import("./AboutUs/AboutLarbis"));
 const AboutTwenty = React.lazy(() => import("./AboutUs/AboutTwenty"));
 const AboutRhino = React.lazy(() => import("./AboutUs/AboutRhino"));
 
@@ -111,6 +112,17 @@ const AboutUs = ({ data, which, filteredData, items, generals }) => {
                         data={data}
                         filteredData={filteredData}
                         items={items}
+                    />
+                );
+            case "AboutLarbis":
+            case "NosotrosLarbis":
+            case "AboutUsLarbis":
+                return (
+                    <AboutLarbis
+                        data={data}
+                        filteredData={filteredData}
+                        items={items}
+                        generals={generals}
                     />
                 );
             case "AboutTwenty":

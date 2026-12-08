@@ -32,7 +32,7 @@ const BannerLarBis = ({ data = {} }) => {
                     "'Epilogue', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
             }}
         >
-            <div className="max-w-[1350px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="w-full max-w-[1400px] 3xl:max-w-[1600px] mx-auto px-[5%]">
                 <div
                     className={`bg-[#FAFAFA] rounded-2xl sm:rounded-3xl lg:rounded-[32px] p-6 sm:p-8 md:p-12 lg:p-14 border border-gray-100 shadow-xs ${class_container}`}
                 >

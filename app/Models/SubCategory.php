@@ -40,6 +40,11 @@ class SubCategory extends Model
 
     public function items()
     {
-        return $this->hasMany(Item::class);
+        return $this->hasMany(Item::class, 'subcategory_id');
+    }
+
+    public function secondaryItems(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Item::class, 'item_sub_category', 'subcategory_id', 'item_id')->withTimestamps();
     }
 }

@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay, Navigation } from "swiper/modules";
@@ -6,13 +6,28 @@ import "swiper/css";
 import "swiper/css/navigation";
 import CardProductLarBis from "./Components/CardProductLarBis";
 import ProductVideosLarBis from "./ProductVideosLarBis";
+import RecentlyViewedHelper from "../../../Utils/RecentlyViewedHelper";
 
 /**
  * ProductLarBis — Componente Carrusel de Productos para LarBis (3.5 Columnas: 3 + 1/2).
  * Título de sección en Epilogue SemiBold centrado, botones de navegación circulares (← →),
  * y tarjetas de alta fidelidad según diseño de referencia.
+ *
+ * Soporta filtro "recently_viewed":
+ * - Muestra productos recientemente vistos por el usuario desde localStorage (sin requerir login).
+ * - Muestra así sea 1 solo producto recientemente visto.
+ * - Si no ha visto nada o es el primer producto que ve: fallback a productos con boolean 'most_view = true'
+ *   y título del campo title de configuración.
+ * - Si ya tiene productos vistos: muestra los productos vistos y título "Visto recientemente".
  */
-const ProductLarBis = ({ items = [], data = {}, cart = [], setCart }) => {
+const ProductLarBis = ({
+    items = [],
+    data = {},
+    cart = [],
+    setCart,
+    filteredData = null,
+    filters = null,
+}) => {
     // Si se activa la opción de solo videos, delegar a ProductVideosLarBis
     if (data?.only_videos || data?.type === "videos" || data?.mode === "videos") {
         return <ProductVideosLarBis items={items} data={data} cart={cart} setCart={setCart} />;
@@ -21,7 +36,86 @@ const ProductLarBis = ({ items = [], data = {}, cart = [], setCart }) => {
     const navigationPrevRef = useRef(null);
     const navigationNextRef = useRef(null);
 
-    if (!items || items.length === 0) return null;
+    // Determinar si el filtro "recently_viewed" está activo
+    const activeFilters = Array.isArray(filters)
+        ? filters
+        : Array.isArray(data?.filters)
+        ? data.filters
+        : typeof data?.filters === "string"
+        ? [data.filters]
+        : [];
+
+    const isRecentlyViewed =
+        activeFilters.includes("recently_viewed") ||
+        data?.filter === "recently_viewed" ||
+        data?.type === "recently_viewed";
+
+    // Detectar producto actual si estamos en una página de detalle de producto (ej: /product/{slug})
+    const currentItem =
+        filteredData?.Item ||
+        filteredData?.item ||
+        (filteredData && typeof filteredData === "object"
+            ? Object.values(filteredData).find(
+                  (x) => x && typeof x === "object" && (x.id || x.slug)
+              )
+            : null);
+    const currentProductId = currentItem?.id || null;
+    const currentProductSlug = currentItem?.slug || null;
+
+    // Estado para productos vistos recientemente desde localStorage
+    const [recentProducts, setRecentProducts] = useState(() => {
+        if (!isRecentlyViewed) return [];
+        return RecentlyViewedHelper.getRecentlyViewed(
+            currentProductId,
+            currentProductSlug
+        );
+    });
+
+    useEffect(() => {
+        if (!isRecentlyViewed) return;
+
+        const loadRecent = () => {
+            const list = RecentlyViewedHelper.getRecentlyViewed(
+                currentProductId,
+                currentProductSlug
+            );
+            setRecentProducts(list);
+        };
+
+        loadRecent();
+
+        const handleUpdate = () => {
+            loadRecent();
+        };
+
+        window.addEventListener("recently-viewed-updated", handleUpdate);
+        return () => {
+            window.removeEventListener("recently-viewed-updated", handleUpdate);
+        };
+    }, [isRecentlyViewed, currentProductId, currentProductSlug]);
+
+    // Comprobación de si hay productos vistos previamente por el usuario (así sea 1)
+    const hasPreviousViews = isRecentlyViewed && recentProducts && recentProducts.length > 0;
+
+    // Productos a mostrar:
+    // Si isRecentlyViewed y hay productos vistos previamente: mostrar recentProducts.
+    // Si no ha visto nada o es el primer producto que ve: mostrar items del servidor (fallback most_view = true).
+    const displayItems = isRecentlyViewed
+        ? hasPreviousViews
+            ? recentProducts
+            : items
+        : items;
+
+    // Título a mostrar:
+    // Si isRecentlyViewed y hay productos vistos previamente: "Visto recientemente"
+    // Si es el primer producto que ve o no ha visto nada: data?.title || "Best Sellers"
+    const displayTitle = isRecentlyViewed
+        ? hasPreviousViews
+            ? "Visto recientemente"
+            : (data?.title || "Best Sellers")
+        : (data?.title || "Best Sellers");
+
+    if (!displayItems || displayItems.length === 0) return null;
 
     return (
         <section
@@ -40,9 +134,9 @@ const ProductLarBis = ({ items = [], data = {}, cart = [], setCart }) => {
                             style={{ fontFamily: "'Epilogue', sans-serif" }}
                             className="text-4xl md:text-5xl xl:text-[52px] font-semibold text-neutral-900 text-center"
                         >
-                            {data?.title || "Best Sellers"}
+                            {displayTitle}
                         </h2>
-                        {data?.description && (
+                        {data?.description && !hasPreviousViews && (
                             <p
                                 style={{ fontFamily: "'Epilogue', sans-serif" }}
                                 className="text-sm text-neutral-500 font-light mt-1.5 max-w-xl mx-auto"
@@ -107,7 +201,7 @@ const ProductLarBis = ({ items = [], data = {}, cart = [], setCart }) => {
                     }}
                     className="w-full !pt-2 !pb-6 !overflow-hidden"
                 >
-                    {items.map((prod, i) => (
+                    {displayItems.map((prod, i) => (
                         <SwiperSlide key={prod.id || prod.slug || i} className="!h-auto flex flex-col">
                             <CardProductLarBis
                                 product={prod}

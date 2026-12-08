@@ -47,6 +47,17 @@ class CategoryController extends BasicController
 
         $body['is_perception_taxable'] = $request->boolean('is_perception_taxable');
         $body['hide_title'] = $request->boolean('hide_title');
+        if ($request->has('is_megamenu')) {
+            $body['is_megamenu'] = $request->boolean('is_megamenu');
+        }
+        if ($request->has('is_megamenu_ofertas')) {
+            $body['is_megamenu_ofertas'] = $request->boolean('is_megamenu_ofertas');
+        }
+
+        // Exclusividad mutua: sólo 1 switch puede estar activo a la vez (o ninguno)
+        if (!empty($body['is_megamenu']) && !empty($body['is_megamenu_ofertas'])) {
+            $body['is_megamenu_ofertas'] = false;
+        }
         if ($request->has('text_position')) {
             $body['text_position'] = $request->input('text_position');
         }
@@ -181,5 +192,52 @@ class CategoryController extends BasicController
             $response->toArray(),
             $response->status
         );
+    }
+
+    public function boolean(Request $request)
+    {
+        $body = $request->all();
+        if (empty($body)) {
+            $body = json_decode($request->getContent(), true) ?? [];
+        }
+
+        $id = $body['id'] ?? $request->id;
+        $field = (string) ($body['field'] ?? $request->route('field') ?? $request->field ?? '');
+        $rawValue = $body['value'] ?? $request->value;
+        $value = filter_var($rawValue, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+        // Exclusividad mutua: Al activar Megamenú Tienda, apagar Megamenú Ofertas
+        if ($field === 'is_megamenu' && $value === true) {
+            $record = Category::findOrFail($id);
+            $record->is_megamenu = true;
+            $record->is_megamenu_ofertas = false;
+            $record->save();
+
+            $this->clearCache();
+            return response()->json([
+                'status' => 200,
+                'message' => 'Actualizado correctamente',
+                'data' => $record,
+            ]);
+        }
+
+        // Exclusividad mutua: Al activar Megamenú Ofertas, apagar Megamenú Tienda
+        if ($field === 'is_megamenu_ofertas' && $value === true) {
+            $record = Category::findOrFail($id);
+            $record->is_megamenu_ofertas = true;
+            $record->is_megamenu = false;
+            $record->save();
+
+            $this->clearCache();
+            return response()->json([
+                'status' => 200,
+                'message' => 'Actualizado correctamente',
+                'data' => $record,
+            ]);
+        }
+
+        $res = parent::boolean($request);
+        $this->clearCache();
+        return $res;
     }
 }

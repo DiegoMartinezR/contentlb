@@ -21,16 +21,21 @@ class Ad extends Model
         'link',
         'button_text',
         'seconds',
+        'max_impressions',
         'date_begin',
         'date_end',
         'visible',
         'invasivo',
+        'is_subscription',
+        'only_image',
         'status',
     ];
     
     protected $casts = [
+        'max_impressions' => 'integer',
         'invasivo' => 'boolean',
-      
+        'is_subscription' => 'boolean',
+        'only_image' => 'boolean',
         'visible' => 'boolean',
         'status' => 'boolean',
     ];

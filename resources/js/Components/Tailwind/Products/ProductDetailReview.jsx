@@ -81,7 +81,7 @@ const ProductDetailReview = ({
     const [reviews, setReviews] = useState([]);
     const [loading, setLoading] = useState(true);
     const [totalReviews, setTotalReviews] = useState(0);
-    const [averageScore, setAverageScore] = useState("5.0");
+    const [averageScore, setAverageScore] = useState("0");
     const [ratingsBreakdown, setRatingsBreakdown] = useState([
         { stars: 5, label: "5 estrellas", count: 0 },
         { stars: 4, label: "4 estrellas", count: 0 },
@@ -179,9 +179,11 @@ const ProductDetailReview = ({
         try {
             const res = await commentsRest.byItem(currentProductId);
             if (res) {
+                const total = res.totalReviews || 0;
+                const score = total > 0 ? (res.averageScore || "0") : "0";
                 setReviews(res.reviews || []);
-                setTotalReviews(res.totalReviews || 0);
-                setAverageScore(res.averageScore || "5.0");
+                setTotalReviews(total);
+                setAverageScore(score);
                 if (res.ratingsBreakdown) {
                     setRatingsBreakdown(res.ratingsBreakdown);
                 }
@@ -190,16 +192,16 @@ const ProductDetailReview = ({
                 }
                 if (onStatsLoaded) {
                     onStatsLoaded({
-                        averageScore: res.averageScore || "5.0",
-                        totalReviews: res.totalReviews || 0,
+                        averageScore: score,
+                        totalReviews: total,
                     });
                 }
                 // Disparar evento para componentes que necesiten las estadísticas (como cabecera del producto)
                 window.dispatchEvent(
                     new CustomEvent("product-review-stats-loaded", {
                         detail: {
-                            averageScore: res.averageScore || "5.0",
-                            totalReviews: res.totalReviews || 0,
+                            averageScore: score,
+                            totalReviews: total,
                         },
                     }),
                 );
@@ -454,19 +456,20 @@ const ProductDetailReview = ({
                         <div className="space-y-1">
                             {/* Estrellas doradas */}
                             <div className="flex items-center gap-0.5 text-[#F5B800]">
-                                {[1, 2, 3, 4].map((star) => (
-                                    <Star
-                                        key={star}
-                                        className="w-4 h-4 fill-[#F5B800] text-[#F5B800]"
-                                    />
-                                ))}
-                                {/* Quinta estrella rellena parcialmente */}
-                                <div className="relative">
-                                    <Star className="w-4 h-4 text-[#F5B800]" />
-                                    <div className="absolute top-0 left-0 overflow-hidden w-[60%]">
-                                        <Star className="w-4 h-4 fill-[#F5B800] text-[#F5B800]" />
-                                    </div>
-                                </div>
+                                {[1, 2, 3, 4, 5].map((starIdx) => {
+                                    const scoreNum = parseFloat(averageScore) || 0;
+                                    const isFilled = totalReviews > 0 && scoreNum > 0 && starIdx <= Math.round(scoreNum);
+                                    return (
+                                        <Star
+                                            key={starIdx}
+                                            className={`w-4 h-4 ${
+                                                isFilled
+                                                    ? "fill-[#F5B800] text-[#F5B800]"
+                                                    : "fill-transparent text-[#F5B800] stroke-[1.5]"
+                                            }`}
+                                        />
+                                    );
+                                })}
                             </div>
                             {/* Número total de reseñas */}
                             <p className="text-xs sm:text-[13px] text-neutral-600">

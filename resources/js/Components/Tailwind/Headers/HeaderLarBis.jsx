@@ -22,20 +22,31 @@ import ProfileImage from "./Components/ProfileImage";
 import { motion, AnimatePresence } from "framer-motion";
 import { CurrencySymbol } from "../../../Utils/Number2Currency";
 import TopBar from "../TopBar";
-import tagsItemsRest from "../../../Utils/Services/tagsItemsRest";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import CardProductSearchLarBis from "../Products/Components/CardProductSearchLarBis";
+import BannerSimpleLarBis from "../Banners/BannerSimpleLarBis";
+import WishlistHelper from "../../../Utils/WishlistHelper";
+import { getActiveCurrency, setActiveCurrency, resolveItemPrices } from "../../../Utils/PriceHelper";
+
+const formatTagTitle = (name) => {
+    if (!name) return "";
+    const s = String(name).trim();
+    if (!s) return "";
+    return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+};
 
 const HeaderLarBis = ({
     items = [],
+    categorias = [],
     data = {},
     cart = [],
     setCart,
     isUser,
     pages = [],
     generals = [],
-    wishlistCount = 1,
+    wishlistCount: propWishlistCount,
+    campaignTags = [],
 }) => {
     const [modalOpen, setModalOpen] = useState(false);
     const [openMobileMenu, setOpenMobileMenu] = useState(false);
@@ -43,12 +54,105 @@ const HeaderLarBis = ({
     const [search, setSearch] = useState("");
     const searchDropdownRef = useRef(null);
     const searchBarRef = useRef(null);
-    const [wishlistItems, setWishlistItems] = useState({});
-    const toggleWishlist = (id) => {
-        setWishlistItems((prev) => ({ ...prev, [id]: !prev[id] }));
+    const [wishlistCount, setWishlistCount] = useState(() =>
+        propWishlistCount !== undefined
+            ? propWishlistCount
+            : WishlistHelper.getWishlistCount(isUser)
+    );
+
+    // Sincronizar contador de lista de deseos en tiempo real desde BD para el usuario autenticado
+    useEffect(() => {
+        if (isUser?.id) {
+            setWishlistCount(WishlistHelper.getWishlistCount(isUser));
+            WishlistHelper.loadWishlist(isUser).then((items) => {
+                setWishlistCount(Array.isArray(items) ? items.length : 0);
+            });
+        } else {
+            setWishlistCount(0);
+        }
+
+        const handleWishlistUpdated = (e) => {
+            if (!isUser?.id) {
+                setWishlistCount(0);
+                return;
+            }
+            if (e?.detail?.count !== undefined) {
+                setWishlistCount(e.detail.count);
+            } else {
+                setWishlistCount(WishlistHelper.getWishlistCount(isUser));
+            }
+        };
+
+        window.addEventListener("wishlist-updated", handleWishlistUpdated);
+        return () => window.removeEventListener("wishlist-updated", handleWishlistUpdated);
+    }, [isUser]);
+
+    const handleWishlistLinkClick = (e) => {
+        if (!isUser?.id) {
+            e.preventDefault();
+            WishlistHelper.promptLogin(
+                "Debes iniciar sesión para ver tu lista de deseos."
+            );
+        }
     };
+
+    // Moneda activa y función para alternar entre Soles (PEN) y Dólares (USD)
+    const [currentCurrency, setCurrentCurrency] = useState(() => getActiveCurrency());
+
+    useEffect(() => {
+        const handleCurrencyChange = (e) => {
+            const newCur = e?.detail?.currency;
+            if (newCur && newCur !== currentCurrency) {
+                setCurrentCurrency(newCur);
+            }
+        };
+        window.addEventListener('currency-changed', handleCurrencyChange);
+        return () => window.removeEventListener('currency-changed', handleCurrencyChange);
+    }, [currentCurrency]);
+
+    const handleToggleCurrency = () => {
+        const nextCurrency = currentCurrency === 'pen' ? 'usd' : 'pen';
+        setCurrentCurrency(nextCurrency);
+        setActiveCurrency(nextCurrency);
+    };
+
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [isFixed, setIsFixed] = useState(false);
+
+    // Dynamic Campaign Tags state
+    const [clientCampaignTags, setClientCampaignTags] = useState([]);
+    useEffect(() => {
+        if (!campaignTags || campaignTags.length === 0) {
+            fetch("/api/items/tags")
+                .then((res) => res.json())
+                .then((res) => {
+                    if (res && res.data) {
+                        setClientCampaignTags(res.data);
+                    }
+                })
+                .catch((err) => console.error("Error fetching tags in header:", err));
+        }
+    }, [campaignTags]);
+
+    const activeCampaignTags = useMemo(() => {
+        const list = campaignTags && campaignTags.length > 0 ? campaignTags : clientCampaignTags;
+        const now = new Date();
+        return (list || []).filter((tag) => {
+            if (!tag) return false;
+            const isMenu = tag.menu === true || tag.menu == 1 || tag.menu === "1";
+            if (!isMenu) return false;
+            if (tag.status === false || tag.visible === false) return false;
+            if (tag.start_date) {
+                const start = new Date(tag.start_date);
+                if (now < start) return false;
+            }
+            if (tag.end_date) {
+                const end = new Date(tag.end_date);
+                if (now > end) return false;
+            }
+            return true;
+        });
+    }, [campaignTags, clientCampaignTags]);
 
     // Megamenu state para Tienda
     const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
@@ -59,21 +163,23 @@ const HeaderLarBis = ({
     const [canSlidePrev, setCanSlidePrev] = useState(false);
     const [canSlideNext, setCanSlideNext] = useState(false);
 
-    // Megamenu state para Ofertas (Tags)
+    // Megamenu state para Ofertas (Categorías con switch is_megamenu_ofertas)
     const [isOfertasMegaMenuOpen, setIsOfertasMegaMenuOpen] = useState(false);
-    const [ofertasTags, setOfertasTags] = useState([]);
-    const [activeOfertasTag, setActiveOfertasTag] = useState(null);
+    const [activeOfertasCategory, setActiveOfertasCategory] = useState(null);
     const ofertasMegaMenuRef = useRef(null);
     const ofertasBtnRef = useRef(null);
 
-    // Categorías desde items prop o lista por defecto si está vacío
-    const categoriesList = Array.isArray(items) && items.length > 0
-        ? items
-        : [
+    // Categorías desde items prop, categorias o lista por defecto si está vacío
+    const rawCategories = useMemo(() => {
+        if (Array.isArray(items) && items.length > 0) return items;
+        if (Array.isArray(categorias) && categorias.length > 0) return categorias;
+        return [
             {
                 id: 1,
                 name: "Cuidado del Aire",
                 slug: "cuidado-del-aire",
+                is_megamenu: true,
+                is_megamenu_ofertas: false,
                 subcategories: [
                     { id: 101, name: "Purificadores de Aire", slug: "purificadores-de-aire", image: null },
                     { id: 102, name: "Deshumedecedores", slug: "deshumedecedores", image: null },
@@ -84,6 +190,8 @@ const HeaderLarBis = ({
                 id: 2,
                 name: "Sistemas de Calefacción",
                 slug: "sistemas-de-calefaccion",
+                is_megamenu: true,
+                is_megamenu_ofertas: false,
                 subcategories: [
                     { id: 201, name: "Calefactores de Torre", slug: "calefactores-de-torre", image: null },
                     { id: 202, name: "Termoventiladores", slug: "termoventiladores", image: null },
@@ -94,6 +202,8 @@ const HeaderLarBis = ({
                 id: 3,
                 name: "Smart Living Home",
                 slug: "smart-living-home",
+                is_megamenu: true,
+                is_megamenu_ofertas: false,
                 subcategories: [
                     { id: 301, name: "Sensores Inteligentes", slug: "sensores-inteligentes", image: null },
                     { id: 302, name: "Control de Clima Smart", slug: "control-clima-smart", image: null },
@@ -104,6 +214,8 @@ const HeaderLarBis = ({
                 id: 4,
                 name: "Confort & Diseño",
                 slug: "confort-diseno",
+                is_megamenu: true,
+                is_megamenu_ofertas: false,
                 subcategories: [
                     { id: 401, name: "Humidificadores Aromáticos", slug: "humidificadores-aromaticos", image: null },
                     { id: 402, name: "Ventiladores Silenciosos", slug: "ventiladores-silenciosos", image: null },
@@ -111,26 +223,88 @@ const HeaderLarBis = ({
                 ]
             }
         ];
+    }, [items, categorias]);
+
+    // Filtrar categorías activas para el megamenú de Tienda según el switch is_megamenu (excluye las que tienen is_megamenu_ofertas)
+    const categoriesList = useMemo(() => {
+        if (!Array.isArray(rawCategories)) return [];
+        return rawCategories.filter((cat) => {
+            if (!cat) return false;
+            const isMega = cat.is_megamenu === true || cat.is_megamenu === 1 || cat.is_megamenu === "1";
+            const isOferta = cat.is_megamenu_ofertas === true || cat.is_megamenu_ofertas === 1 || cat.is_megamenu_ofertas === "1";
+            return isMega && !isOferta;
+        });
+    }, [rawCategories]);
+
+    // Filtrar categorías activas para el megamenú de Ofertas según el switch is_megamenu_ofertas
+    const ofertasCategories = useMemo(() => {
+        if (!Array.isArray(rawCategories)) return [];
+        return rawCategories.filter((cat) => {
+            if (!cat) return false;
+            return (
+                cat.is_megamenu_ofertas === true ||
+                cat.is_megamenu_ofertas === 1 ||
+                cat.is_megamenu_ofertas === "1"
+            );
+        });
+    }, [rawCategories]);
+
+    // Banner dinámico para el megamenú de Tienda editable desde /admin/banners
+    const [megamenuBanner, setMegamenuBanner] = useState(null);
+
+    const fetchMegamenuBanner = () => {
+        fetch("/api/banners")
+            .then((res) => res.json())
+            .then((res) => {
+                const list = Array.isArray(res?.data)
+                    ? res.data
+                    : Array.isArray(res)
+                    ? res
+                    : [];
+                // Buscar específicamente el banner asignado a la posición 'megamenu'
+                const target =
+                    list.find(
+                        (b) =>
+                            b.after_component === "megamenu" ||
+                            b.data?.after_component === "megamenu" ||
+                            b.element_id === "banner-megamenu-larbis" ||
+                            b.element_id?.includes("megamenu") ||
+                            b.name?.toLowerCase().includes("megamenú") ||
+                            b.name?.toLowerCase().includes("megamenu")
+                    );
+
+                if (target) {
+                    const bannerData = {
+                        ...target.data,
+                        name: target.name || target.data?.name,
+                        title: target.name || target.data?.title || target.data?.name,
+                        background: target.data?.background || target.background,
+                        button_text: target.data?.button_text || target.button_text,
+                        button_link: target.data?.button_link || target.button_link,
+                    };
+                    setMegamenuBanner(bannerData);
+                }
+            })
+            .catch((err) => console.error("Error loading megamenu banner:", err));
+    };
 
     useEffect(() => {
-        if (categoriesList.length > 0 && !activeCategory) {
-            setActiveCategory(categoriesList[0]);
-        }
-    }, [items]);
+        fetchMegamenuBanner();
+    }, []);
 
-    // Al abrir el megamenú de tienda, establecer por defecto en la primera categoría
     useEffect(() => {
-        if (isMegaMenuOpen && categoriesList.length > 0) {
-            setActiveCategory(categoriesList[0]);
+        if (isMegaMenuOpen) {
+            fetchMegamenuBanner();
+            setActiveCategory(null);
         }
     }, [isMegaMenuOpen]);
 
-    // Al abrir el megamenú de ofertas, establecer por defecto en el primer tag
+    // Al abrir el megamenú de ofertas, establecer por defecto en la primera categoría de ofertas
     useEffect(() => {
-        if (isOfertasMegaMenuOpen && ofertasTags.length > 0) {
-            setActiveOfertasTag(ofertasTags[0]);
+        if (isOfertasMegaMenuOpen && ofertasCategories.length > 0) {
+            setActiveOfertasCategory(ofertasCategories[0]);
         }
-    }, [isOfertasMegaMenuOpen]);
+    }, [isOfertasMegaMenuOpen, ofertasCategories]);
 
     // Búsqueda predictiva
     const [searchSuggestions, setSearchSuggestions] = useState([]);
@@ -266,51 +440,7 @@ const HeaderLarBis = ({
         return () => window.removeEventListener("scroll", handleScroll);
     }, []);
 
-    // Fetch tags con opción de menú activa (switch menu == 1) para el megamenú de Ofertas
-    useEffect(() => {
-        const fetchOfertasTags = async () => {
-            try {
-                const response = await tagsItemsRest.getTags();
-                if (response?.data) {
-                    const activeTags = response.data
-                        .filter((tag) =>
-                            tag && (
-                                tag.menu === 1 ||
-                                tag.menu === "1" ||
-                                tag.menu === true ||
-                                Number(tag.menu) === 1 ||
-                                tag.is_menu === true ||
-                                tag.is_menu === 1 ||
-                                tag.is_menu === "1"
-                            )
-                        )
-                        .sort((a, b) => {
-                            const orderA = a.order_index !== null && a.order_index !== undefined ? Number(a.order_index) : 999999;
-                            const orderB = b.order_index !== null && b.order_index !== undefined ? Number(b.order_index) : 999999;
-                            if (orderA !== orderB) {
-                                return orderA - orderB;
-                            }
-                            return (a.name || "").localeCompare(b.name || "");
-                        });
 
-                    setOfertasTags(activeTags);
-                    if (activeTags.length > 0) {
-                        setActiveOfertasTag(activeTags[0]);
-                    } else {
-                        setActiveOfertasTag(null);
-                        setIsOfertasMegaMenuOpen(false);
-                    }
-                } else {
-                    setOfertasTags([]);
-                    setActiveOfertasTag(null);
-                    setIsOfertasMegaMenuOpen(false);
-                }
-            } catch (error) {
-                console.error("Error fetching tags for ofertas megamenu:", error);
-            }
-        };
-        fetchOfertasTags();
-    }, []);
 
     // Bloquear scroll de la página cuando algún megamenú o búsqueda está abierto
     useEffect(() => {
@@ -387,21 +517,23 @@ const HeaderLarBis = ({
         { icon: <DoorClosed size={16} />, label: "Cerrar Sesión", onClick: Logout },
     ];
 
-    // Categoría activa o primera de la lista
-    const currentCategory = activeCategory || (categoriesList.length > 0 ? categoriesList[0] : null);
+    // Categoría activa
+    const currentCategory = activeCategory;
 
     // Subcategorías de la categoría activa
-    const currentSubcategories = currentCategory?.subcategories && currentCategory.subcategories.length > 0
-        ? currentCategory.subcategories
-        : [
-            { id: 1, name: `${currentCategory?.name || 'Subcategoría'} 1`, slug: `${currentCategory?.slug || 'sub'}-1`, image: null },
-            { id: 2, name: `${currentCategory?.name || 'Subcategoría'} 2`, slug: `${currentCategory?.slug || 'sub'}-2`, image: null },
-            { id: 3, name: `${currentCategory?.name || 'Subcategoría'} 3`, slug: `${currentCategory?.slug || 'sub'}-3`, image: null },
-            { id: 4, name: `${currentCategory?.name || 'Subcategoría'} 4`, slug: `${currentCategory?.slug || 'sub'}-4`, image: null },
-        ];
+    const currentSubcategories = activeCategory?.subcategories && activeCategory.subcategories.length > 0
+        ? activeCategory.subcategories
+        : activeCategory
+            ? [
+                { id: 1, name: `${activeCategory?.name || 'Subcategoría'} 1`, slug: `${activeCategory?.slug || 'sub'}-1`, image: null },
+                { id: 2, name: `${activeCategory?.name || 'Subcategoría'} 2`, slug: `${activeCategory?.slug || 'sub'}-2`, image: null },
+                { id: 3, name: `${activeCategory?.name || 'Subcategoría'} 3`, slug: `${activeCategory?.slug || 'sub'}-3`, image: null },
+                { id: 4, name: `${activeCategory?.name || 'Subcategoría'} 4`, slug: `${activeCategory?.slug || 'sub'}-4`, image: null },
+            ]
+            : [];
 
     useEffect(() => {
-        if (tiendaSwiperRef.current) {
+        if (tiendaSwiperRef.current && activeCategory) {
             tiendaSwiperRef.current.slideTo(0);
             setCanSlidePrev(false);
             setCanSlideNext(currentSubcategories.length > 3);
@@ -712,8 +844,8 @@ const HeaderLarBis = ({
                     {/* Desktop Navigation Links */}
                     <nav className={`hidden lg:flex items-center gap-8 font-semibold text-xl tracking-tight ${isHeaderScrolled ? "text-neutral-dark" : "text-white"
                         }`}>
-                        {/* Ofertas (con Megamenu desplegable solo si hay tags con switch menu activo al hacer clic) */}
-                        {ofertasTags && ofertasTags.length > 0 ? (
+                        {/* Ofertas (con Megamenu desplegable solo si hay categorias con switch menu ofertas activo al hacer clic) */}
+                        {ofertasCategories && ofertasCategories.length > 0 ? (
                             <div
                                 ref={ofertasBtnRef}
                                 onClick={() => {
@@ -750,6 +882,7 @@ const HeaderLarBis = ({
                             className="relative flex items-center gap-1 cursor-pointer hover:opacity-90 transition-opacity py-1 select-none"
                             onClick={() => {
                                 setIsMegaMenuOpen(!isMegaMenuOpen);
+                                setActiveCategory(null);
                                 setIsOfertasMegaMenuOpen(false);
                                 setSearchOpen(false);
                             }}
@@ -810,6 +943,22 @@ const HeaderLarBis = ({
                                 </div>
                             </div>
                         </div>
+
+                        {/* Campañas activas programadas al final del menú */}
+                        {activeCampaignTags.map((camp) => (
+                            <div key={camp.id} className="relative group flex items-center">
+                                <a
+                                    href={`/tienda?tag=${camp.id}`}
+                                    style={{
+                                        backgroundColor: camp.background_color || "#e11d48",
+                                        color: camp.text_color || "#ffffff",
+                                    }}
+                                    className="inline-flex items-center px-4 py-1.5 rounded-full text-xl font-semibold tracking-tight shadow-sm hover:opacity-90 hover:scale-105 transition-all"
+                                >
+                                    <span>{formatTagTitle(camp.name)}</span>
+                                </a>
+                            </div>
+                        ))}
                     </nav>
 
                     {/* Right Action Icons */}
@@ -941,15 +1090,44 @@ const HeaderLarBis = ({
                         {/* Favorites / Wishlist Icon */}
                         <a
                             href="/deseos"
+                            onClick={handleWishlistLinkClick}
                             aria-label="Lista de Deseos"
-                            className={`p-2 rounded-full transition-colors relative flex items-center justify-center ${isHeaderScrolled ? "hover:bg-gray-100" : "hover:bg-white/20"
-                                }`}
+                            className={`p-2 rounded-full transition-colors relative flex items-center justify-center ${
+                                isHeaderScrolled ? "hover:bg-gray-100" : "hover:bg-white/20"
+                            }`}
                         >
-                            <Heart size={22} strokeWidth={1.8} className={isHeaderScrolled ? "text-neutral-dark" : "text-white"} />
-                            <span className="absolute top-0.5 right-0.5 w-4 h-4 bg-neutral-dark text-white rounded-full text-[10px] font-semibold flex items-center justify-center">
-                                {wishlistCount}
-                            </span>
+                            <Heart
+                                size={22}
+                                strokeWidth={1.8}
+                                className={
+                                    wishlistCount > 0
+                                        ? "fill-red-500 text-red-500"
+                                        : isHeaderScrolled
+                                        ? "text-neutral-dark"
+                                        : "text-white"
+                                }
+                            />
+                            {wishlistCount > 0 && (
+                                <span className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-500 text-white rounded-full text-[10px] font-semibold flex items-center justify-center animate-in fade-in zoom-in duration-200">
+                                    {wishlistCount > 99 ? "99+" : wishlistCount}
+                                </span>
+                            )}
                         </a>
+
+                        {/* Currency Switcher Toggle */}
+                        <button
+                            type="button"
+                            aria-label="Cambiar moneda"
+                            onClick={handleToggleCurrency}
+                            title={`Moneda actual: ${currentCurrency.toUpperCase()}. Clic para cambiar a ${currentCurrency === 'pen' ? 'Dólares (USD)' : 'Soles (PEN)'}`}
+                            className={`px-2.5 py-1 rounded-full text-xs font-semibold tracking-wider transition-all duration-200 flex items-center gap-1 border cursor-pointer select-none ${
+                                isHeaderScrolled
+                                    ? "border-neutral-300 text-neutral-800 bg-neutral-100 hover:bg-neutral-200 shadow-2xs"
+                                    : "border-white/40 text-white bg-white/10 hover:bg-white/20 shadow-2xs"
+                            }`}
+                        >
+                            <span className="font-bold">{currentCurrency === 'usd' ? '$ USD' : 'S/ PEN'}</span>
+                        </button>
 
                         {/* Cart Icon */}
                         <button
@@ -992,9 +1170,9 @@ const HeaderLarBis = ({
                     </div>
                 </div>
 
-                {/* Megamenu Dropdown para Ofertas (Full Width con Tags e Imágenes dinamicas con switch menu == 1) */}
+                {/* Megamenu Dropdown para Ofertas (Full Width con Categorías de Ofertas e Imágenes dinámicas) */}
                 <AnimatePresence>
-                    {isOfertasMegaMenuOpen && ofertasTags && ofertasTags.length > 0 && (
+                    {isOfertasMegaMenuOpen && ofertasCategories && ofertasCategories.length > 0 && (
                         <motion.div
                             ref={ofertasMegaMenuRef}
                             initial={{ opacity: 0, y: 4 }}
@@ -1007,19 +1185,19 @@ const HeaderLarBis = ({
                                 {/* Borde interno del megamenu según diseño de referencia */}
                                 <div className="p-6 sm:p-8 lg:p-10">
                                     <div className="grid grid-cols-12 gap-8 lg:gap-12 items-start">
-                                        {/* Sidebar Izquierdo: Lista dinámica de Tags alineados desde arriba en la misma línea que las imágenes */}
+                                        {/* Sidebar Izquierdo: Lista dinámica de Categorías alineadas desde arriba en la misma línea que las imágenes */}
                                         <div className="col-span-12 md:col-span-3 flex flex-col space-y-4 sm:space-y-5 pt-0.5">
-                                            {ofertasTags.map((tag) => {
-                                                const isSelected = activeOfertasTag?.id
-                                                    ? activeOfertasTag.id === tag.id
-                                                    : tag.id === ofertasTags[0]?.id;
+                                            {ofertasCategories.map((category) => {
+                                                const isSelected = activeOfertasCategory?.id
+                                                    ? (activeOfertasCategory.id === category.id || activeOfertasCategory.slug === category.slug)
+                                                    : (category.id === ofertasCategories[0]?.id || category.slug === ofertasCategories[0]?.slug);
 
                                                 return (
                                                     <button
-                                                        key={tag.id}
+                                                        key={category.id || category.slug}
                                                         type="button"
                                                         onMouseDown={(e) => e.preventDefault()}
-                                                        onClick={() => setActiveOfertasTag(tag)}
+                                                        onClick={() => setActiveOfertasCategory(category)}
                                                         style={{
                                                             fontFamily: "'Epilogue', sans-serif",
                                                             outline: "none",
@@ -1033,7 +1211,7 @@ const HeaderLarBis = ({
                                                                 : "font-normal text-neutral-800 hover:font-semibold hover:text-black hover:translate-x-0.5"
                                                         }`}
                                                     >
-                                                        {tag.name}
+                                                        {category.name}
                                                     </button>
                                                 );
                                             })}
@@ -1049,43 +1227,39 @@ const HeaderLarBis = ({
                                             </a>
                                         </div>
 
-                                        {/* Panel Derecho: Tarjetas dinámicas de los Tags con menu activo (máximo 3) */}
+                                        {/* Panel Derecho: Tarjetas dinámicas de las Categorías con menú activo (máximo 3) */}
                                         <div className="col-span-12 md:col-span-9 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6 lg:gap-10">
-                                            {ofertasTags.slice(0, 3).map((tag, idx) => {
+                                            {ofertasCategories.slice(0, 3).map((category, idx) => {
                                                 const fallbackImages = [
                                                     "https://images.unsplash.com/photo-1585771724684-38269d6639fd?auto=format&fit=crop&w=800&q=80",
                                                     "https://images.unsplash.com/photo-1584622781564-1d987f7333c1?auto=format&fit=crop&w=800&q=80",
                                                     "https://images.unsplash.com/photo-1593642702821-c8da6771f0c6?auto=format&fit=crop&w=800&q=80",
                                                 ];
 
-                                                let resolvedImage = tag.image;
+                                                let resolvedImage = category.image || category.banner;
                                                 if (resolvedImage) {
                                                     if (!resolvedImage.startsWith("http") && !resolvedImage.startsWith("/")) {
-                                                        resolvedImage = `/storage/images/tag/${resolvedImage}`;
+                                                        resolvedImage = `/storage/images/category/${resolvedImage}`;
                                                     }
-                                                } else if (tag.icon) {
-                                                    resolvedImage = tag.icon.startsWith("http") || tag.icon.startsWith("/")
-                                                        ? tag.icon
-                                                        : `/storage/images/tag/${tag.icon}`;
                                                 } else {
                                                     resolvedImage = fallbackImages[idx % fallbackImages.length];
                                                 }
 
-                                                const isSelected = activeOfertasTag?.id
-                                                    ? activeOfertasTag.id === tag.id
-                                                    : tag.id === ofertasTags[0]?.id;
+                                                const isSelected = activeOfertasCategory?.id
+                                                    ? (activeOfertasCategory.id === category.id || activeOfertasCategory.slug === category.slug)
+                                                    : (category.id === ofertasCategories[0]?.id || category.slug === ofertasCategories[0]?.slug);
 
                                                 return (
                                                     <a
-                                                        key={tag.id || idx}
-                                                        href={`/tienda?tag=${tag.id}`}
+                                                        key={category.id || category.slug || idx}
+                                                        href={`/tienda?category=${category.slug}`}
                                                         onClick={() => setIsOfertasMegaMenuOpen(false)}
                                                         className="group relative rounded-[20px] overflow-hidden bg-neutral-100 shadow-sm flex flex-col justify-end aspect-[4/5] sm:aspect-[3/4] cursor-pointer"
                                                     >
                                                         {/* Imagen con animación scale al seleccionarse */}
                                                         <motion.img
                                                             src={resolvedImage}
-                                                            alt={tag.name}
+                                                            alt={category.name}
                                                             animate={{
                                                                 scale: isSelected ? 1.08 : 1,
                                                             }}
@@ -1103,13 +1277,13 @@ const HeaderLarBis = ({
                                                         {/* Degradado inferior para legibilidad del texto */}
                                                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none transition-opacity duration-300 group-hover:from-black/85" />
 
-                                                        {/* Título del Tag en la esquina inferior izquierda */}
+                                                        {/* Título de la Categoría en la esquina inferior izquierda */}
                                                         <div className="relative z-10 p-5 sm:p-6">
                                                             <span
                                                                 style={{ fontFamily: "'Epilogue', sans-serif" }}
                                                                 className="text-white text-[15px] sm:text-[16px] font-semibold tracking-tight leading-snug drop-shadow-sm block"
                                                             >
-                                                                {tag.name}
+                                                                {category.name}
                                                             </span>
                                                         </div>
                                                     </a>
@@ -1138,12 +1312,12 @@ const HeaderLarBis = ({
                                 {/* Borde interno del megamenu según diseño de referencia */}
                                 <div className="p-6 sm:p-8 lg:p-10">
                                     <div className="grid grid-cols-12 gap-8 lg:gap-12 items-start">
-                                        {/* Sidebar Izquierdo: Lista de Categorías alineadas desde arriba en la misma línea que las imágenes */}
+                                        {/* Sidebar Izquierdo: Lista de Categorías (ninguna seleccionada por defecto) */}
                                         <div className="col-span-12 md:col-span-3 flex flex-col space-y-4 sm:space-y-5 pt-0.5">
                                             {categoriesList.map((category) => {
-                                                const isSelected = (activeCategory?.id || activeCategory?.slug)
+                                                const isSelected = activeCategory
                                                     ? (activeCategory?.id === category.id || activeCategory?.slug === category.slug)
-                                                    : category.id === categoriesList[0]?.id;
+                                                    : false;
 
                                                 return (
                                                     <button
@@ -1158,116 +1332,146 @@ const HeaderLarBis = ({
                                                             boxShadow: "none",
                                                             WebkitTapHighlightColor: "transparent",
                                                         }}
-                                                        className={`block transition-all duration-200 text-[18px] sm:text-[20px] lg:text-[21px] leading-tight text-left cursor-pointer outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 active:outline-none border-0 shadow-none select-none ${isSelected
+                                                        className={`block transition-all duration-200 text-[18px] sm:text-[20px] lg:text-[21px] leading-tight text-left cursor-pointer outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 active:outline-none border-0 shadow-none select-none ${
+                                                            isSelected
                                                                 ? "font-semibold text-black translate-x-1"
                                                                 : "font-normal text-neutral-800 hover:text-black hover:translate-x-0.5"
-                                                            }`}
+                                                        }`}
                                                     >
                                                         {category.name}
                                                     </button>
                                                 );
                                             })}
+
+                                            {/* Enlace "Ver todo" al final de las categorías */}
+                                            <a
+                                                href="/tienda"
+                                                onClick={() => setIsMegaMenuOpen(false)}
+                                                style={{ fontFamily: "'Epilogue', sans-serif" }}
+                                                className="block transition-all duration-200 text-[18px] sm:text-[20px] lg:text-[21px] leading-tight text-left cursor-pointer font-normal text-neutral-800 hover:font-semibold hover:text-black hover:translate-x-0.5 select-none pt-2"
+                                            >
+                                                Ver todo
+                                            </a>
                                         </div>
 
-                                        {/* Panel Derecho: Carrusel dinámico de Subcategorías con flechas de navegación */}
+                                        {/* Panel Derecho: Banner si no hay categoría seleccionada, o Carrusel de Subcategorías si se seleccionó una categoría */}
                                         <div className="col-span-12 md:col-span-9 relative">
-                                            {/* Botón Anterior */}
-                                            <button
-                                                type="button"
-                                                aria-label="Anterior"
-                                                onClick={() => tiendaSwiperRef.current?.slidePrev()}
-                                                disabled={!canSlidePrev}
-                                                className={`absolute -left-3 sm:-left-12 3xl:-left-14 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-10 sm:h-10 3xl:h-12 3xl:w-12 rounded-full bg-white border border-gray-200/90 shadow-md flex items-center justify-center text-gray-500 hover:text-black hover:border-black hover:scale-105 active:scale-95 transition-all duration-200 ${!canSlidePrev ? "opacity-0 pointer-events-none" : "opacity-100"
-                                                    }`}
-                                            >
-                                                <ChevronLeft size={20} strokeWidth={2} />
-                                            </button>
+                                            {activeCategory ? (
+                                                <div className="relative">
+                                                    {/* Botón Anterior */}
+                                                    <button
+                                                        type="button"
+                                                        aria-label="Anterior"
+                                                        onClick={() => tiendaSwiperRef.current?.slidePrev()}
+                                                        disabled={!canSlidePrev}
+                                                        className={`absolute -left-3 sm:-left-12 3xl:-left-14 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-10 sm:h-10 3xl:h-12 3xl:w-12 rounded-full bg-white border border-gray-200/90 shadow-md flex items-center justify-center text-gray-500 hover:text-black hover:border-black hover:scale-105 active:scale-95 transition-all duration-200 ${!canSlidePrev ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+                                                    >
+                                                        <ChevronLeft size={20} strokeWidth={2} />
+                                                    </button>
 
-                                            {/* Swiper Container */}
-                                            <Swiper
-                                                onSwiper={(swiper) => {
-                                                    tiendaSwiperRef.current = swiper;
-                                                    setCanSlidePrev(!swiper.isBeginning);
-                                                    setCanSlideNext(!swiper.isEnd && currentSubcategories.length > 3);
-                                                }}
-                                                onSlideChange={(swiper) => {
-                                                    setCanSlidePrev(!swiper.isBeginning);
-                                                    setCanSlideNext(!swiper.isEnd);
-                                                }}
-                                                spaceBetween={20}
-                                                slidesPerView={1}
-                                                breakpoints={{
-                                                    480: { slidesPerView: 2, spaceBetween: 16 },
-                                                    768: { slidesPerView: 2.5, spaceBetween: 20 },
-                                                    1024: { slidesPerView: 3, spaceBetween: 40 },
-                                                }}
-                                                className="w-full !overflow-hidden rounded-[20px]"
-                                            >
-                                                {currentSubcategories.map((sub, idx) => {
-                                                    const fallbackImages = [
-                                                        "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80",
-                                                        "https://images.unsplash.com/photo-1585771724684-38269d6639fd?auto=format&fit=crop&w=800&q=80",
-                                                        "https://images.unsplash.com/photo-1593642702821-c8da6771f0c6?auto=format&fit=crop&w=800&q=80",
-                                                        "https://images.unsplash.com/photo-1584622781564-1d987f7333c1?auto=format&fit=crop&w=800&q=80",
-                                                        "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80",
-                                                    ];
+                                                    {/* Swiper Container */}
+                                                    <Swiper
+                                                        onSwiper={(swiper) => {
+                                                            tiendaSwiperRef.current = swiper;
+                                                            setCanSlidePrev(!swiper.isBeginning);
+                                                            setCanSlideNext(!swiper.isEnd && currentSubcategories.length > 3);
+                                                        }}
+                                                        onSlideChange={(swiper) => {
+                                                            setCanSlidePrev(!swiper.isBeginning);
+                                                            setCanSlideNext(!swiper.isEnd);
+                                                        }}
+                                                        spaceBetween={20}
+                                                        slidesPerView={1}
+                                                        breakpoints={{
+                                                            480: { slidesPerView: 2, spaceBetween: 16 },
+                                                            768: { slidesPerView: 2.5, spaceBetween: 20 },
+                                                            1024: { slidesPerView: 3, spaceBetween: 40 },
+                                                        }}
+                                                        className="w-full !overflow-hidden rounded-[20px]"
+                                                    >
+                                                        {currentSubcategories.map((sub, idx) => {
+                                                            const fallbackImages = [
+                                                                "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=800&q=80",
+                                                                "https://images.unsplash.com/photo-1585771724684-38269d6639fd?auto=format&fit=crop&w=800&q=80",
+                                                                "https://images.unsplash.com/photo-1593642702821-c8da6771f0c6?auto=format&fit=crop&w=800&q=80",
+                                                                "https://images.unsplash.com/photo-1584622781564-1d987f7333c1?auto=format&fit=crop&w=800&q=80",
+                                                                "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80",
+                                                            ];
 
-                                                    let resolvedImage = sub.image;
-                                                    if (resolvedImage) {
-                                                        if (!resolvedImage.startsWith("http") && !resolvedImage.startsWith("/")) {
-                                                            resolvedImage = `/storage/images/sub_category/${resolvedImage}`;
-                                                        }
-                                                    } else {
-                                                        resolvedImage = fallbackImages[idx % fallbackImages.length];
-                                                    }
+                                                            let resolvedImage = sub.image;
+                                                            if (resolvedImage) {
+                                                                if (!resolvedImage.startsWith("http") && !resolvedImage.startsWith("/")) {
+                                                                    resolvedImage = `/storage/images/sub_category/${resolvedImage}`;
+                                                                }
+                                                            } else {
+                                                                resolvedImage = fallbackImages[idx % fallbackImages.length];
+                                                            }
 
-                                                    return (
-                                                        <SwiperSlide key={sub.id || sub.slug || idx} className="h-auto">
-                                                            <a
-                                                                href={`/tienda?category=${currentCategory?.slug || ""}&subcategory=${sub.slug}`}
-                                                                onClick={() => setIsMegaMenuOpen(false)}
-                                                                className="group relative rounded-[20px] overflow-hidden bg-neutral-100 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-end aspect-[4/5] sm:aspect-[3/4] cursor-pointer w-full"
-                                                            >
-                                                                {/* Imagen con zoom suave */}
-                                                                <img
-                                                                    src={resolvedImage}
-                                                                    alt={sub.name}
-                                                                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
-                                                                    onError={(e) => {
-                                                                        e.target.onerror = null;
-                                                                        e.target.src = fallbackImages[idx % fallbackImages.length];
-                                                                    }}
-                                                                />
-
-                                                                {/* Degradado inferior para legibilidad del texto */}
-                                                                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none transition-opacity duration-300 group-hover:from-black/85" />
-
-                                                                {/* Título de la Subcategoría en la esquina inferior izquierda */}
-                                                                <div className="relative z-10 p-5 sm:p-6">
-                                                                    <span
-                                                                        style={{ fontFamily: "'Epilogue', sans-serif" }}
-                                                                        className="text-white text-[15px] sm:text-[16px] font-semibold tracking-tight leading-snug drop-shadow-sm block"
+                                                            return (
+                                                                <SwiperSlide key={sub.id || sub.slug || idx} className="h-auto">
+                                                                    <a
+                                                                        href={`/tienda?category=${activeCategory?.slug || ""}&subcategory=${sub.slug}`}
+                                                                        onClick={() => setIsMegaMenuOpen(false)}
+                                                                        className="group relative rounded-[20px] overflow-hidden bg-neutral-100 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-end aspect-[4/5] sm:aspect-[3/4] cursor-pointer w-full"
                                                                     >
-                                                                        {sub.name}
-                                                                    </span>
-                                                                </div>
-                                                            </a>
-                                                        </SwiperSlide>
-                                                    );
-                                                })}
-                                            </Swiper>
+                                                                        {/* Imagen con zoom suave */}
+                                                                        <img
+                                                                            src={resolvedImage}
+                                                                            alt={sub.name}
+                                                                            className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
+                                                                            onError={(e) => {
+                                                                                e.target.onerror = null;
+                                                                                e.target.src = fallbackImages[idx % fallbackImages.length];
+                                                                            }}
+                                                                        />
 
-                                            {/* Botón Siguiente */}
-                                            <button
-                                                type="button"
-                                                aria-label="Siguiente"
-                                                onClick={() => tiendaSwiperRef.current?.slideNext()}
-                                                disabled={!canSlideNext}
-                                                className={`absolute -right-3 sm:-right-12 3xl:-right-14  top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-10 sm:h-10 3xl:h-12 3xl:w-12 rounded-full bg-white border border-gray-200/90 shadow-md flex items-center justify-center text-gray-500 hover:text-black hover:border-black hover:scale-105 active:scale-95 transition-all duration-200 ${!canSlideNext ? "opacity-0 pointer-events-none" : "opacity-100"
-                                                    }`}
-                                            >
-                                                <ChevronRight size={20} strokeWidth={2} />
-                                            </button>
+                                                                        {/* Degradado inferior para legibilidad del texto */}
+                                                                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none transition-opacity duration-300 group-hover:from-black/85" />
+
+                                                                        {/* Título de la Subcategoría en la esquina inferior izquierda */}
+                                                                        <div className="relative z-10 p-5 sm:p-6">
+                                                                            <span
+                                                                                style={{ fontFamily: "'Epilogue', sans-serif" }}
+                                                                                className="text-white text-[15px] sm:text-[16px] font-semibold tracking-tight leading-snug drop-shadow-sm block"
+                                                                            >
+                                                                                {sub.name}
+                                                                            </span>
+                                                                        </div>
+                                                                    </a>
+                                                                </SwiperSlide>
+                                                            );
+                                                        })}
+                                                    </Swiper>
+
+                                                    {/* Botón Siguiente */}
+                                                    <button
+                                                        type="button"
+                                                        aria-label="Siguiente"
+                                                        onClick={() => tiendaSwiperRef.current?.slideNext()}
+                                                        disabled={!canSlideNext}
+                                                        className={`absolute -right-3 sm:-right-12 3xl:-right-14  top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-10 sm:h-10 3xl:h-12 3xl:w-12 rounded-full bg-white border border-gray-200/90 shadow-md flex items-center justify-center text-gray-500 hover:text-black hover:border-black hover:scale-105 active:scale-95 transition-all duration-200 ${!canSlideNext ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+                                                    >
+                                                        <ChevronRight size={20} strokeWidth={2} />
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                /* Banner Simple LarBis mientras no haya categoría seleccionada */
+                                                <BannerSimpleLarBis
+                                                    data={{
+                                                        ...(megamenuBanner || {
+                                                            name: "Confort & Diseño para tu Hogar",
+                                                            title: "Confort & Diseño para tu Hogar",
+                                                            button_text: "Explorar colección",
+                                                            button_link: "/tienda",
+                                                            background: "5abb0686-6d9e-4bfa-b336-128d21732721.webp",
+                                                        }),
+                                                        class: "!py-0 !bg-transparent",
+                                                        class_container: "!px-0 !max-w-none w-full",
+                                                        class_card: "!h-[320px] sm:!h-[360px] md:!h-[380px] lg:!h-[400px] !rounded-[24px] sm:!rounded-[28px]",
+                                                        onButtonClick: () => setIsMegaMenuOpen(false),
+                                                    }}
+                                                />
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -1376,13 +1580,13 @@ const HeaderLarBis = ({
                         exit={{ opacity: 0, height: 0 }}
                         className="lg:hidden bg-white border-b border-gray-200 px-6 py-4 space-y-4 text-base font-semibold"
                     >
-                        {ofertasTags && ofertasTags.length > 0 && (
+                        {ofertasCategories && ofertasCategories.length > 0 && (
                             <div>
                                 <span className="block text-neutral-dark font-semibold mb-2">Ofertas / Promociones</span>
                                 <div className="pl-3 space-y-2 border-l-2 border-gray-200 mb-3">
-                                    {ofertasTags.map((tag) => (
-                                        <a key={tag.id} href={`/tienda?tag=${tag.id}`} className="block text-sm text-gray-700 font-medium hover:text-neutral-dark">
-                                            {tag.name}
+                                    {ofertasCategories.map((cat) => (
+                                        <a key={cat.id || cat.slug} href={`/tienda?category=${cat.slug}`} className="block text-sm text-gray-700 font-medium hover:text-neutral-dark">
+                                            {cat.name}
                                         </a>
                                     ))}
                                 </div>
@@ -1400,6 +1604,24 @@ const HeaderLarBis = ({
                                 ))}
                             </div>
                         </div>
+                        <a
+                            href="/deseos"
+                            onClick={handleWishlistLinkClick}
+                            className="flex items-center justify-between py-1 text-neutral-dark hover:text-black font-medium"
+                        >
+                            <span className="flex items-center gap-2">
+                                <Heart
+                                    size={18}
+                                    className={wishlistCount > 0 ? "fill-red-500 text-red-500" : "text-neutral-600"}
+                                />
+                                <span>Lista de Deseos</span>
+                            </span>
+                            {wishlistCount > 0 && (
+                                <span className="px-2 py-0.5 bg-red-500 text-white rounded-full text-[11px] font-semibold">
+                                    {wishlistCount}
+                                </span>
+                            )}
+                        </a>
                         <a href="/explorar" className="block text-neutral-dark hover:text-neutral-dark">
                             Explorar
                         </a>
@@ -1417,6 +1639,26 @@ const HeaderLarBis = ({
                                 </a>
                             </div>
                         </div>
+                        {activeCampaignTags && activeCampaignTags.length > 0 && (
+                            <div className="pt-2 border-t border-gray-100">
+                                <span className="block text-neutral-dark font-semibold mb-2">Campañas Especiales</span>
+                                <div className="flex flex-wrap gap-2">
+                                    {activeCampaignTags.map((camp) => (
+                                        <a
+                                            key={camp.id}
+                                            href={`/tienda?tag=${camp.id}`}
+                                            style={{
+                                                backgroundColor: camp.background_color || "#e11d48",
+                                                color: camp.text_color || "#ffffff",
+                                            }}
+                                            className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold shadow-xs"
+                                        >
+                                            <span>{formatTagTitle(camp.name)}</span>
+                                        </a>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </motion.div>
                 )}
             </AnimatePresence>

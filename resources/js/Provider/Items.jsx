@@ -26,6 +26,7 @@ import DynamicField from "../Components/Adminto/form/DynamicField";
 
 import Fillable from "../Utils/Fillable";
 import ItemVariantsManager from "../Admin/ItemAdminComponents/ItemVariantsManager";
+import AttributeMultiValueInput from "../Admin/ItemAdminComponents/AttributeMultiValueInput";
 import ItemsRest from "../Actions/Provider/ItemsRest";
 
 const itemsRest = new ItemsRest();
@@ -137,7 +138,8 @@ const Items = ({
 
     const getApplications = async () => {
         const result = await applicationsRest.paginate({
-            page: 1,
+            isLoadingAll: true,
+            take: 1000,
             pageSize: 1000,
         });
         if (result?.data) {
@@ -147,7 +149,8 @@ const Items = ({
 
     const getAttributes = async () => {
         const result = await attributesRest.paginate({
-            page: 1,
+            isLoadingAll: true,
+            take: 1000,
             pageSize: 1000,
         });
         if (result?.data) {
@@ -950,6 +953,7 @@ const Items = ({
                 gridRef={gridRef}
                 title="Items"
                 rest={itemsRest}
+                withRelations="images,specifications,tags,badges,applications,attributes,subcategory"
                 toolBar={(container) => {
                     container.unshift({
                         widget: "dxButton",
@@ -1431,7 +1435,7 @@ const Items = ({
                     },
                     {
                         caption: "Acciones",
-                        width: "130px",
+                        width: "160px",
                         cellTemplate: (container, { data }) => {
                             container.css("text-overflow", "unset");
                             container.append(
@@ -1462,6 +1466,18 @@ const Items = ({
                                     title: "Clonar",
                                     icon: "fa fa-clone",
                                     onClick: () => onCloneClicked(data),
+                                }),
+                            );
+                            container.append(
+                                DxButton({
+                                    className: "btn btn-xs btn-soft-success",
+                                    title: "Ver producto",
+                                    icon: "fa fa-eye",
+                                    onClick: () =>
+                                        window.open(
+                                            `/product/${data.slug || data.id}`,
+                                            "_blank",
+                                        ),
                                 }),
                             );
                             container.append(
@@ -3394,43 +3410,31 @@ const Items = ({
                                                                                             />
                                                                                         </div>
                                                                                     ) : (
-                                                                                        <input
+                                                                                        <AttributeMultiValueInput
                                                                                             type={
                                                                                                 selectedAttr?.type ===
                                                                                                 "number"
                                                                                                     ? "number"
                                                                                                     : "text"
                                                                                             }
-                                                                                            className="form-control"
                                                                                             placeholder={
                                                                                                 selectedAttr
-                                                                                                    ? `Ingresa ${selectedAttr.name.toLowerCase()}${selectedAttr?.unit ? ` en ${selectedAttr.unit}` : ""}`
+                                                                                                    ? `Ingresa ${selectedAttr.name.toLowerCase()}${selectedAttr?.unit ? ` en ${selectedAttr.unit}` : ""} (Enter para agregar)`
                                                                                                     : "Selecciona un atributo primero"
                                                                                             }
-                                                                                            value={
-                                                                                                attr.value
-                                                                                            }
-                                                                                            disabled={
-                                                                                                !selectedAttr
-                                                                                            }
-                                                                                            onChange={(
-                                                                                                e,
-                                                                                            ) => {
-                                                                                                const newAttrs =
-                                                                                                    [
-                                                                                                        ...itemAttributes,
-                                                                                                    ];
+                                                                                            unit={selectedAttr?.unit || ""}
+                                                                                            value={attr.value || ""}
+                                                                                            disabled={!selectedAttr}
+                                                                                            onChange={(newVal) => {
+                                                                                                const newAttrs = [
+                                                                                                    ...itemAttributes,
+                                                                                                ];
                                                                                                 newAttrs[
                                                                                                     index
-                                                                                                ].value =
-                                                                                                    e.target.value;
+                                                                                                ].value = newVal;
                                                                                                 setItemAttributes(
                                                                                                     newAttrs,
                                                                                                 );
-                                                                                            }}
-                                                                                            style={{
-                                                                                                borderRadius:
-                                                                                                    "8px",
                                                                                             }}
                                                                                         />
                                                                                     )}

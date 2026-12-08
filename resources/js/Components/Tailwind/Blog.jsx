@@ -26,6 +26,7 @@ const BlogTwenty = React.lazy(() => import("./Blogs/BlogTwenty"));
 const BlogSectionMiBalon = React.lazy(() => import("./Blogs/BlogSectionMiBalon"));
 const BlogSectionMicjc = React.lazy(() => import("./Blogs/BlogSectionMicjc"));
 const BlogSectionTwenty = React.lazy(() => import("./Blogs/BlogSectionTwenty"));
+const BlogSectionLarbis = React.lazy(() => import("./Blogs/BlogSectionLarbis"));
 const BlogSectionRainstar = React.lazy(
     () => import("./Blogs/BlogSectionRainstar"),
 );
@@ -271,6 +272,8 @@ const Blog = ({
                 return <BlogSectionMiBalon data={data} items={items} />;
             case "BlogSectionMicjc":
                 return <BlogSectionMicjc data={data} items={items} />;
+            case "BlogSectionLarbis":
+                return <BlogSectionLarbis data={data} items={items} />;
             case "BlogSectionTwenty":
                 return <BlogSectionTwenty data={data} items={items} />;
             case "BlogSectionRainstar":

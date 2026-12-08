@@ -3,9 +3,10 @@ import { motion } from "framer-motion";
 import Number2Currency, {
     CurrencySymbol,
 } from "../../../Utils/Number2Currency";
+import { resolveItemPrices } from "../../../Utils/PriceHelper";
 import { Minus, Plus, Trash2, Package } from "lucide-react";
 
-const CartItemRowMiBalon = ({ setCart, index, ...item }) => {
+const CartItemRowMiBalon = ({ setCart, index, discountData, activeCurrency, ...item }) => {
     const isCombo = item.type === "combo";
 
     const onDelete = () => {
@@ -25,9 +26,21 @@ const CartItemRowMiBalon = ({ setCart, index, ...item }) => {
         );
     };
 
-    const finalPrice = isCombo
-        ? item.final_price || item.price
-        : item.final_price || item.price;
+    const hasRuleDiscount = Boolean(discountData?.has_rule_discount);
+    const resolved = resolveItemPrices(item, activeCurrency);
+    const origUnitPrice = hasRuleDiscount
+        ? (discountData.original_unit_price || resolved.price || resolved.finalPrice)
+        : (resolved.price || resolved.finalPrice);
+    const unitPrice = hasRuleDiscount
+        ? discountData.discounted_unit_price
+        : (resolved.finalPrice ?? resolved.final_price ?? resolved.price);
+
+    const totalLinePrice = hasRuleDiscount && discountData?.discounted_line_price !== undefined
+        ? Number(discountData.discounted_line_price)
+        : unitPrice * item.quantity;
+    const totalOrigLinePrice = hasRuleDiscount && discountData?.original_line_price !== undefined
+        ? Number(discountData.original_line_price)
+        : origUnitPrice * item.quantity;
 
     return (
         <motion.div
@@ -79,6 +92,11 @@ const CartItemRowMiBalon = ({ setCart, index, ...item }) => {
                             SKU: {item.sku}
                         </p>
                     )}
+                    {hasRuleDiscount && discountData.discount_rule_name && (
+                        <p className="text-[11px] font-medium text-emerald-600 mt-0.5">
+                            {discountData.discount_rule_name}
+                        </p>
+                    )}
                 </div>
 
                 <div className="flex items-center justify-between mt-3">
@@ -102,10 +120,37 @@ const CartItemRowMiBalon = ({ setCart, index, ...item }) => {
                     </div>
 
                     <div className="text-right">
-                        <span className="block font-bold text-lg text-neutral-dark">
-                            {CurrencySymbol()}{" "}
-                            {Number2Currency(finalPrice * item.quantity)}
+                        {hasRuleDiscount && (discountData.discount_percentage > 0 || unitPrice < origUnitPrice || unitPrice <= 0) && (
+                            <span className="block text-xs text-gray-400 line-through">
+                                {CurrencySymbol(activeCurrency)} {Number2Currency(totalOrigLinePrice)}
+                            </span>
+                        )}
+                        {!hasRuleDiscount && origUnitPrice > unitPrice && (
+                            <span className="block text-xs text-gray-400 line-through">
+                                {CurrencySymbol(activeCurrency)} {Number2Currency(totalOrigLinePrice)}
+                            </span>
+                        )}
+                        <span className={`block font-bold text-lg ${hasRuleDiscount && (discountData.discount_percentage > 0 || unitPrice <= 0) ? 'text-primary' : 'text-neutral-dark'}`}>
+                            {CurrencySymbol(activeCurrency)}{" "}
+                            {Number2Currency(totalLinePrice)}
                         </span>
+                        {hasRuleDiscount && (discountData.discount_percentage > 0 || unitPrice <= 0) && (
+                            <span className="inline-block bg-primary/10 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full mt-0.5">
+                                {discountData.discount_percentage >= 100 || unitPrice <= 0
+                                    ? 'GRATIS'
+                                    : `-${discountData.discount_percentage}% ${
+                                        discountData.discount_rule_type === 'buy_x_get_y'
+                                            ? (discountData.is_qualifying_paid_item ? 'OFF' : 'Promo')
+                                            : discountData.discount_rule_type === 'bundle_discount'
+                                            ? 'Paquete'
+                                            : discountData.discount_rule_type === 'tiered_discount'
+                                            ? 'Escalonado'
+                                            : discountData.discount_rule_type === 'cart_discount'
+                                            ? 'Carrito'
+                                            : 'OFF'
+                                      }`}
+                            </span>
+                        )}
                     </div>
                 </div>
             </div>

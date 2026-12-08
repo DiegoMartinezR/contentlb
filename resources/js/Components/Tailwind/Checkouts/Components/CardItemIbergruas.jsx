@@ -1,6 +1,6 @@
 import { Minus, Plus, PlusCircle, Trash2, Package } from "lucide-react";
 import AnimatedGiftBox from "./AnimatedGiftBox";
-import { CurrencySymbol } from "../../../../Utils/Number2Currency";
+import Number2Currency, { CurrencySymbol } from "../../../../Utils/Number2Currency";
 
 const CardItemIbergruas = ({ setCart, hasPromotion, onPromotionClick, categorias, ...item  }) => {
     
@@ -123,13 +123,13 @@ const CardItemIbergruas = ({ setCart, hasPromotion, onPromotionClick, categorias
                     <div className="text-right text-white">
                         {/* Mostrar descuento para combos si aplica */}
                         {isCombo && item.discount > 0 && (
-                            <div className="text-xs text-white line-through">{CurrencySymbol()} {Number(originalPrice * item?.quantity).toFixed(2)}</div>
+                            <div className="text-xs text-white line-through">{CurrencySymbol()} {Number2Currency(originalPrice * item?.quantity)}</div>
                         )}
                         {/* Para items normales */}
                         {!isCombo && item?.discount > 0 && item?.price > item?.final_price && (
-                            <div className="text-xs text-white line-through">{CurrencySymbol()} {Number(originalPrice * item?.quantity).toFixed(2)}</div>
+                            <div className="text-xs text-white line-through">{CurrencySymbol()} {Number2Currency(originalPrice * item?.quantity)}</div>
                         )}
-                        <div className="font-bold text-lg">{CurrencySymbol()} {Number(itemPrice * item?.quantity).toFixed(2)}</div>
+                        <div className="font-bold text-lg">{CurrencySymbol()} {Number2Currency(itemPrice * item?.quantity)}</div>
                         {isCombo && item.discount > 0 && (
                             <div className="text-xs text-red-500">-{item.discount_percent}% OFF</div>
                         )}

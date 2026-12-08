@@ -1,4 +1,5 @@
 import BaseAdminto from '@Adminto/Base';
+import SwitchFormGroup from '@Adminto/form/SwitchFormGroup';
 import React, { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Swal from 'sweetalert2';
@@ -38,6 +39,7 @@ const Posts = ({ details }) => {
   const imageRef = useRef()
   const postDateRef = useRef()
   const authorRef = useRef()
+  const isProjectRef = useRef()
   // SEO fields refs
   const slugRef = useRef()
   const metaTitleRef = useRef()
@@ -74,6 +76,7 @@ const Posts = ({ details }) => {
     SetSelectValue(tagsRef.current, data?.tags ?? [], 'id', 'name')
     postDateRef.current.value = data?.post_date ?? moment().format('YYYY-MM-DD')
     authorRef.current.value = data?.author ?? Global.APP_NAME
+    if (isProjectRef.current) isProjectRef.current.checked = data?.is_project == 1;
 
     // SEO fields
     slugRef.current.value = data?.slug ?? ''
@@ -104,6 +107,7 @@ const Posts = ({ details }) => {
       tags: $(tagsRef.current).val(),
       post_date: postDateRef.current.value,
       author: authorRef.current.value,
+      is_project: isProjectRef.current?.checked ? 1 : 0,
       // SEO fields
       slug: slugRef.current.value,
       meta_title: metaTitleRef.current.value,
@@ -230,6 +234,19 @@ const Posts = ({ details }) => {
             }
           },
           {
+            dataField: 'is_project',
+            caption: 'Proyecto',
+            width: '100px',
+            dataType: 'boolean',
+            cellTemplate: (container, { data }) => {
+              $(container).empty();
+              ReactAppend(container, <SwitchFormGroup checked={data.is_project == 1} onChange={async () => {
+                await postsRest.boolean({ id: data.id, field: 'is_project', value: !data.is_project });
+                $(gridRef.current).dxDataGrid('instance').refresh();
+              }} />);
+            }
+          },
+          {
             caption: 'Acciones',
             cellTemplate: (container, { data }) => {
               container.append(DxButton({
@@ -304,6 +321,9 @@ const Posts = ({ details }) => {
                         )}
                         <div className="col-md-6">
                           <InputFormGroup eRef={authorRef} label='Autor' placeholder='Nombre del autor' />
+                        </div>
+                        <div className="col-md-6 d-flex align-items-center mt-3">
+                          <SwitchFormGroup eRef={isProjectRef} label="¿Es Proyecto? (Historias de éxito)" />
                         </div>
                         {Fillable.has('posts','category_id') && (
                           <div className="col-md-6">

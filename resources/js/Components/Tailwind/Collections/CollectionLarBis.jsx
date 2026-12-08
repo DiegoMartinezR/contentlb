@@ -1,5 +1,57 @@
 import React from "react";
 
+// Helper para formatear títulos: asteriscos (*texto*) para estilo más delgado (no cursiva) y slash (/) para salto de línea
+const renderTitle = (text) => {
+    if (!text) return "";
+    const normalized = String(text)
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/\\n/g, "\n");
+
+    // Dividir por saltos de línea (\n), separador '|', '//' o '/'
+    const rawLines = normalized.split(/\r?\n|(?:\s*\|\s*)|\/\/(?!\/)|(?:\s*\/\s*)/g);
+    const lines = rawLines.length > 1 ? rawLines.filter((l) => l.trim().length > 0) : rawLines;
+
+    return lines.map((line, lineIdx) => {
+        const parts = line.split(/(\*[^*]+\*)/g);
+        return (
+            <span key={`line-${lineIdx}`} className="block">
+                {parts.map((part, index) => {
+                    if (part.startsWith("*") && part.endsWith("*")) {
+                        return (
+                            <span
+                                key={`part-${index}`}
+                                className="font-normal not-italic inline"
+                            >
+                                {part.slice(1, -1)}
+                            </span>
+                        );
+                    }
+                    return (
+                        <span key={`part-${index}`} className="font-semibold not-italic tracking-normal inline">
+                            {part}
+                        </span>
+                    );
+                })}
+            </span>
+        );
+    });
+};
+
+// Helper para convertir color HEX a RGBA con opacidad personalizada
+const hexToRgba = (hex, alpha) => {
+    if (!hex) return `rgba(0, 0, 0, ${alpha})`;
+    let cleanHex = String(hex).replace("#", "");
+    if (cleanHex.length === 3) {
+        cleanHex = cleanHex.split("").map((c) => c + c).join("");
+    }
+    const num = parseInt(cleanHex, 16);
+    if (isNaN(num)) return `rgba(0, 0, 0, ${alpha})`;
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
 /**
  * CollectionLarBis — Mosaico Dinámico de Colecciones para LarBis (1 a 4+).
  * 
@@ -46,7 +98,9 @@ const CollectionLarBis = ({ items = [], data = {} }) => {
     const renderCard = (col, cardType) => {
         if (!col) return null;
 
-        const href = `/catalogo?collection=${col.slug || col.id}`;
+        const href = (col.button_link && col.button_link.trim() !== "")
+            ? col.button_link.trim()
+            : `/tienda?collection=${col.slug || col.id}`;
         const imageUrl = getCollectionImageUrl(col);
 
         // Clases de altura y proporciones según tipo de card para emular con precisión la imagen
@@ -67,8 +121,8 @@ const CollectionLarBis = ({ items = [], data = {} }) => {
                 break;
 
             case "stacked":
-                // 3. Dos bloques horizontales apilados a la derecha (+50px aumentados)
-                containerClasses = "w-full h-[300px] sm:h-[330px] md:h-[350px] lg:h-[368px]";
+                // 3. Dos bloques horizontales apilados a la derecha (misma altura que bloques al 50%)
+                containerClasses = "w-full h-[360px] sm:h-[420px] md:h-[480px]";
                 titleSizeClasses = "text-[28px] md:text-[30px] xl:text-5xl";
                 break;
 
@@ -87,7 +141,70 @@ const CollectionLarBis = ({ items = [], data = {} }) => {
         const showTitle = !col.hide_title;
         const showButton = !col.hide_button;
         const titleText = col.name || col.title || "";
-        const buttonText = col.button_text || "Descubre más";
+        const buttonText = (col.button_text && col.button_text.trim() !== "")
+            ? col.button_text.trim()
+            : "Descubre más";
+
+        const contentAlign = col.content_align || "left";
+        const verticalAlign = col.vertical_align || "bottom";
+
+        const showOverlay = col.show_overlay !== undefined
+            ? (col.show_overlay === true || col.show_overlay == 1 || col.show_overlay === "1")
+            : true;
+        const overlayColor = col.overlay_color || "#000000";
+        const textColor = col.text_color || "#ffffff";
+        const customFontSize = (col.title_font_size && Number(col.title_font_size) > 0)
+            ? `${col.title_font_size}px`
+            : null;
+        const overlayOpacity = col.overlay_opacity !== undefined && col.overlay_opacity !== null
+            ? Math.min(100, Math.max(0, Number(col.overlay_opacity)))
+            : 85;
+
+        // Mapeo de alineación vertical
+        let vJustifyClass = "justify-end";
+        if (verticalAlign === "top") {
+            vJustifyClass = "justify-start";
+        } else if (verticalAlign === "middle" || verticalAlign === "center") {
+            vJustifyClass = "justify-center";
+        }
+
+        let gradientStyle = {};
+
+        if (showOverlay) {
+            const peakAlpha = overlayOpacity / 100;
+            const midAlpha = Number((peakAlpha * 0.4).toFixed(3));
+
+            if (verticalAlign === "top") {
+                gradientStyle = {
+                    background: `linear-gradient(to bottom, ${hexToRgba(overlayColor, peakAlpha)} 0%, ${hexToRgba(overlayColor, midAlpha)} 60%, transparent 100%)`,
+                };
+            } else if (verticalAlign === "middle" || verticalAlign === "center") {
+                const centerMid = Number((peakAlpha * 0.65).toFixed(3));
+                gradientStyle = {
+                    background: `linear-gradient(to top, ${hexToRgba(overlayColor, peakAlpha)} 0%, ${hexToRgba(overlayColor, centerMid)} 50%, ${hexToRgba(overlayColor, peakAlpha)} 100%)`,
+                };
+            } else {
+                // bottom
+                gradientStyle = {
+                    background: `linear-gradient(to top, ${hexToRgba(overlayColor, peakAlpha)} 0%, ${hexToRgba(overlayColor, midAlpha)} 60%, transparent 100%)`,
+                };
+            }
+        }
+
+        // Mapeo de alineación horizontal
+        let hItemsClass = "items-start text-left";
+        let alignSelfClass = "mr-auto text-left";
+        let btnWrapperClass = "justify-start";
+
+        if (contentAlign === "center") {
+            hItemsClass = "items-center text-center";
+            alignSelfClass = "mx-auto text-center";
+            btnWrapperClass = "justify-center";
+        } else if (contentAlign === "right") {
+            hItemsClass = "items-end text-right";
+            alignSelfClass = "ml-auto text-right";
+            btnWrapperClass = "justify-end";
+        }
 
         return (
             <a
@@ -107,36 +224,47 @@ const CollectionLarBis = ({ items = [], data = {} }) => {
                     }}
                 />
 
-                {/* Subtle Bottom Gradient Overlay for High Readability */}
-                {(showTitle || showButton) && (
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent z-10 transition-opacity duration-500 group-hover:from-black/90" />
+                {/* Gradient Overlay for High Readability (if enabled) */}
+                {showOverlay && (showTitle || showButton) && (
+                    <div
+                        className="absolute inset-0 z-10 transition-opacity duration-500 pointer-events-none"
+                        style={gradientStyle}
+                    />
                 )}
 
-                {/* Content Overlay: Positioned strictly at bottom-left */}
-                <div className="absolute inset-0 z-20 flex flex-col justify-end items-start text-left p-6 sm:p-8 md:p-10 pointer-events-none">
+                {/* Content Overlay: Positioned according to vertical & horizontal alignment */}
+                <div className={`absolute inset-0 z-20 flex flex-col ${vJustifyClass} ${hItemsClass} p-6 sm:p-8 md:p-10 pointer-events-none`}>
                     {/* Title — Epilogue SemiBold (40px) */}
                     {showTitle && titleText && (
                         <h3
-                            style={{ fontFamily: "'Epilogue', sans-serif" }}
-                            className={`font-semibold text-white tracking-tight leading-[1.15] drop-shadow-md max-w-xl ${titleSizeClasses}`}
+                            style={{
+                                fontFamily: "'Epilogue', sans-serif",
+                                color: textColor,
+                                ...(customFontSize ? { fontSize: customFontSize } : {}),
+                            }}
+                            className={`font-semibold tracking-tight leading-[1.15] drop-shadow-md max-w-xl ${alignSelfClass} ${customFontSize ? "" : titleSizeClasses}`}
                         >
-                            {titleText}
+                            {renderTitle(titleText)}
                         </h3>
                     )}
 
                     {/* Subtitle / Description if exists and title is visible */}
                     {showTitle && col.description && (
                         <p
-                            style={{ fontFamily: "'Epilogue', sans-serif" }}
-                            className="mt-1 text-xs sm:text-sm text-neutral-200 font-light opacity-90 line-clamp-1 max-w-md"
+                            style={{
+                                fontFamily: "'Epilogue', sans-serif",
+                                color: textColor,
+                                opacity: 0.9,
+                            }}
+                            className={`mt-1 text-xs sm:text-sm font-light line-clamp-1 max-w-md ${alignSelfClass}`}
                         >
                             {col.description}
                         </p>
                     )}
 
-                    {/* Button — Epilogue Medium (13px), aligned to the left beneath the title */}
+                    {/* Button — Epilogue Medium (13px) */}
                     {showButton && (
-                        <div className="mt-3.5 md:mt-4 pointer-events-auto">
+                        <div className={`mt-3.5 md:mt-4 pointer-events-auto w-full flex ${btnWrapperClass}`}>
                             <span
                                 style={{ fontFamily: "'Epilogue', sans-serif" }}
                                 className="inline-flex items-center justify-center px-5 py-2.5 rounded-[8px] bg-white/95 hover:bg-white text-neutral-900 font-medium text-[13px] lg:text-base xl:text-lg tracking-normal transition-all duration-300 shadow-sm group-hover:shadow-md group-hover:scale-[1.02] active:scale-[0.98]"
@@ -155,7 +283,7 @@ const CollectionLarBis = ({ items = [], data = {} }) => {
             id={data?.element_id || null}
             className={`py-0 md:py-0 bg-white ${data?.class || ""}`}
         >
-            <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8">
                 {/* Section Header if configured in Page Builder */}
                 {data?.title && (
                     <div className="mb-8 md:mb-10 text-center">
@@ -163,7 +291,7 @@ const CollectionLarBis = ({ items = [], data = {} }) => {
                             style={{ fontFamily: "'Epilogue', sans-serif" }}
                             className="text-3xl sm:text-4xl font-semibold tracking-tight text-neutral-900"
                         >
-                            {data.title}
+                            {renderTitle(data.title)}
                         </h2>
                         {data?.description && (
                             <p

@@ -24,7 +24,69 @@ export default class DiscountRulesRest extends BasicRest {
             return false;
         }
     }
+
+    async resetUsage(id) {
+        try {
+            const { status, result } = await Fetch(`/api/${this.path}/${id}/reset-usage`, {
+                method: 'POST'
+            });
+            
+            if (!status) {
+                throw new Error(result?.message || 'Error al reiniciar stock de uso');
+            }
+            
+            return result;
+        } catch (error) {
+            console.error('Error resetting rule usage:', error);
+            return false;
+        }
+    }
     
+    async searchItems(q = '', params = {}) {
+        try {
+            const { status, result } = await Fetch(`/api/${this.path}/search-items`, {
+                method: 'POST',
+                body: JSON.stringify({ q, ...params })
+            });
+            if (!status) {
+                throw new Error(result?.message || 'Error buscando productos');
+            }
+            return result?.data || [];
+        } catch (error) {
+            console.error('Error searching items:', error);
+            return [];
+        }
+    }
+
+    async getSubcategories() {
+        try {
+            const result = await this.simpleGet(`/api/${this.path}/subcategories`);
+            return result?.data || result || [];
+        } catch (error) {
+            console.error('Error fetching subcategories:', error);
+            return [];
+        }
+    }
+
+    async getSubcategoriesByIds(ids) {
+        try {
+            if (!ids || ids.length === 0) return [];
+            console.log('Fetching subcategories by IDs:', ids);
+            const { status, result } = await Fetch(`/api/${this.path}/subcategories/by-ids`, {
+                method: 'POST',
+                body: JSON.stringify({ ids })
+            });
+            if (!status) {
+                throw new Error(result?.message || 'Error fetching subcategories by IDs');
+            }
+            console.log('Subcategories fetched by IDs result:', result);
+            return result?.data || result || [];
+        } catch (error) {
+            console.error('Error fetching subcategories by ids:', error);
+            return [];
+        }
+    }
+
     async getProducts() {
         try {
             const result = await this.simpleGet(`/api/${this.path}/products`);

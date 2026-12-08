@@ -89,7 +89,7 @@ const CategoryMosaic = ({ items, data }) => {
     return (
         <section
             id={data?.element_id || null}
-            className={`py-8 lg:py-16  container mx-auto px-primary 2xl:px-0 2xl:max-w-7xl ${data?.class || ""}`}
+            className={`py-8 lg:py-16  container mx-auto px-primary 2xl:max-w-7xl ${data?.class || ""}`}
         >
             {/* Desktop Mosaic Layout */}
             <div className="hidden md:flex flex-col gap-4">

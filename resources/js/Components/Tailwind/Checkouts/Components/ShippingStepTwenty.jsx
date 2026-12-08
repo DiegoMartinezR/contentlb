@@ -1869,11 +1869,14 @@ export default function ShippingStepTwenty({
                 ),
             ];
 
+            const appliedRuleIds = (automaticDiscounts || []).map(d => d.id || d.rule_id).filter(Boolean);
+
             const response = await CouponsRest.validateCoupon({
                 code: couponCode.trim(),
                 cart_total: subTotal,
                 category_ids: categoryIds,
                 product_ids: productIds,
+                applied_rule_ids: appliedRuleIds,
             });
 
             // Manejar diferentes estructuras de respuesta

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Calendar, Users, Moon, Trash2, ShoppingBag, ArrowRight, Sparkles, Clock, CreditCard } from 'lucide-react';
-import { CurrencySymbol } from '../../../Utils/Number2Currency';
+import Number2Currency, { CurrencySymbol } from '../../../Utils/Number2Currency';
 
 const CartModalLaPetaca = ({ data, cart = [], setCart, modalOpen, setModalOpen }) => {
     const modalRef = useRef(null);
@@ -284,7 +284,7 @@ const CartModalLaPetaca = ({ data, cart = [], setCart, modalOpen, setModalOpen }
                                                                 {/* Precio destacado */}
                                                                 <div className="mt-3 flex items-baseline gap-2">
                                                                     <span className="text-2xl font-bold customtext-neutral-dark">
-                                                                        {CurrencySymbol()} {parseFloat(booking.total_price || 0).toFixed(2)}
+                                                                        {CurrencySymbol()} {Number2Currency(booking.total_price)}
                                                                     </span>
                                                                     <span className="customtext-neutral-dark text-xs">
                                                                         total
@@ -405,7 +405,7 @@ const CartModalLaPetaca = ({ data, cart = [], setCart, modalOpen, setModalOpen }
                                                                 </span>
                                                             </div>
                                                             <span className="text-lg font-bold text-white">
-                                                                {CurrencySymbol()} {(parseFloat(item.final_price || item.price) * item.quantity).toFixed(2)}
+                                                                {CurrencySymbol()} {Number2Currency(parseFloat(item.final_price || item.price) * item.quantity)}
                                                             </span>
                                                         </div>
                                                         <motion.button
@@ -444,7 +444,7 @@ const CartModalLaPetaca = ({ data, cart = [], setCart, modalOpen, setModalOpen }
                                                 <Calendar size={14} />
                                                 Subtotal reservas
                                             </span>
-                                            <span className="customtext-neutral-dark font-medium">{CurrencySymbol()} {totalBookings.toFixed(2)}</span>
+                                            <span className="customtext-neutral-dark font-medium">{CurrencySymbol()} {Number2Currency(totalBookings)}</span>
                                         </div>
                                     )}
                                     {otherItems.length > 0 && (
@@ -453,7 +453,7 @@ const CartModalLaPetaca = ({ data, cart = [], setCart, modalOpen, setModalOpen }
                                                 <ShoppingBag size={14} />
                                                 Subtotal productos
                                             </span>
-                                            <span className="customtext-neutral-dark font-medium">{CurrencySymbol()} {totalOtherItems.toFixed(2)}</span>
+                                            <span className="customtext-neutral-dark font-medium">{CurrencySymbol()} {Number2Currency(totalOtherItems)}</span>
                                         </div>
                                     )}
                                     
@@ -465,7 +465,7 @@ const CartModalLaPetaca = ({ data, cart = [], setCart, modalOpen, setModalOpen }
                                         <span className="customtext-neutral-dark font-semibold text-lg">Total a pagar</span>
                                         <div className="text-right">
                                             <span className="text-3xl font-bold bg-primary bg-clip-text text-transparent">
-                                                {CurrencySymbol()} {grandTotal.toFixed(2)}
+                                                {CurrencySymbol()} {Number2Currency(grandTotal)}
                                             </span>
                                         </div>
                                     </div>

@@ -424,7 +424,7 @@ export default function ProductDetailAko({ item, data, setCart, cart, textstatic
                                         Solicitar cotizacion
                                     </a>
                                     {item.pdf !== null && 
-                                        <a target="_blank" href={`/storage/images/item/${item.pdf}`} download className='bg-secondary w-full text-base lg:text-lg customtext-neutral-light px-5 text-center py-2.5 rounded-lg'>
+                                        <a target="_blank" href={`/storage/images/item/${Array.isArray(item.pdf) ? (item.pdf[0]?.url || item.pdf[0]) : item.pdf}`} download className='bg-secondary w-full text-base lg:text-lg customtext-neutral-light px-5 text-center py-2.5 rounded-lg'>
                                             Descargar ficha técnica
                                         </a>
                                     }    

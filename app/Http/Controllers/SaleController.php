@@ -153,6 +153,18 @@ class SaleController extends BasicController
         return response($response->toArray(), $response->status);
     }
 
+    public function getByCode(Request $request, string $code)
+    {
+        $response = Response::simpleTryCatch(function () use ($code) {
+            $sale = Sale::with(['status', 'details', 'coupon'])
+                ->where('code', $code)
+                ->first();
+            if (!$sale) throw new Exception('Pedido no encontrado');
+            return $sale->toArray();
+        });
+        return response($response->toArray(), $response->status);
+    }
+
     static function create(array $sale, array $details): array
     {
         try {
@@ -323,10 +335,18 @@ class SaleController extends BasicController
 
             // Manejar descuentos por cupones
             if (isset($sale['coupon']) && $sale['coupon']) {
+                $appliedRuleIds = [];
+                if (!empty($sale['automatic_discounts']) && is_array($sale['automatic_discounts'])) {
+                    $appliedRuleIds = array_filter(array_map(function ($d) {
+                        return is_array($d) ? ($d['id'] ?? $d['rule_id'] ?? null) : null;
+                    }, $sale['automatic_discounts']));
+                }
+
                 [$couponStatus, $couponJpa] = CouponController::verify(
                     $sale['coupon'],
                     $totalPrice,
-                    $sale['email']
+                    $sale['email'],
+                    $appliedRuleIds
                 );
 
                 if (!$couponStatus) throw new Exception($couponJpa);
@@ -372,15 +392,17 @@ class SaleController extends BasicController
             $saleJpa->derecho_arancelario_total = $sale['derecho_arancelario_total'] ?? 0;
             $saleJpa->flete_total = $sale['flete_total'] ?? 0;
 
-            // Calcular impuestos y empaque usando TaxHelper
-            $taxBreakdown = TaxHelper::calculate($details, $sale['packaging_id'] ?? null);
+            // Calcular impuestos y empaque usando TaxHelper (calculado sobre el total luego de descuentos y envío)
+            $totalDiscounts = ($saleJpa->coupon_discount ?? 0) + ($saleJpa->promotion_discount ?? 0);
+            $totalShipping = ($saleJpa->delivery ?? 0) + ($saleJpa->additional_shipping_cost ?? 0);
+            $taxBreakdown = TaxHelper::calculate($details, $sale['packaging_id'] ?? null, $totalShipping, $totalDiscounts);
             $saleJpa->igv_amount = $taxBreakdown['igv_amount'];
             $saleJpa->perception_amount = $taxBreakdown['perception_amount'];
             $saleJpa->packaging_amount = $taxBreakdown['packaging_amount'];
             $saleJpa->packaging_id = $sale['packaging_id'] ?? null;
             
             // El total final incluye productos, impuestos, empaque, envío y resta descuentos
-            $saleJpa->amount = $taxBreakdown['total'] + $saleJpa->delivery + $saleJpa->additional_shipping_cost - ($saleJpa->coupon_discount ?? 0) - ($saleJpa->promotion_discount ?? 0);
+            $saleJpa->amount = $taxBreakdown['total'];
             $saleJpa->amount = max(0, $saleJpa->amount);
 
             $saleJpa->save();

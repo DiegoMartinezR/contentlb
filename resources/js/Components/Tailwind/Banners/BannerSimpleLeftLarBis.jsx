@@ -57,7 +57,7 @@ const BannerSimpleLeftLarBis = ({ data = {} }) => {
                 @import url('https://fonts.googleapis.com/css2?family=Epilogue:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,300;1,400;1,600&display=swap');
             `}</style>
 
-            <div className={`max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 ${class_container}`}>
+            <div className={`max-w-[1400px] 3xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 ${class_container}`}>
                 <div className="relative w-full h-[320px] sm:h-[400px] md:h-[460px] lg:h-[490px] rounded-[28px] md:rounded-[32px] overflow-hidden shadow-sm hover:shadow-md border border-neutral-200/50 group flex items-center justify-start transition-shadow duration-500">
                     {/* Imagen de fondo con escala suave al hacer hover */}
                     <img

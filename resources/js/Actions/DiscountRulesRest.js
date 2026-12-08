@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { CurrencySymbol } from '../Utils/Number2Currency';
+import { resolveItemPrices } from '../Utils/PriceHelper';
 
 const API_BASE_URL = '/api';
 
@@ -12,14 +13,17 @@ export default class DiscountRulesRest {
      * @param {Array} cartItems - Array of cart items
      * @param {number} totalAmount - Total amount of the cart
      * @param {string} customerEmail - Customer email (optional)
+     * @param {string} currency - Active currency ('pen' | 'usd')
      * @returns {Promise} API response
-     */    static async applyToCart(cartItems, totalAmount, customerEmail = null) {
+     */    static async applyToCart(cartItems, totalAmount, customerEmail = null, currency = null) {
         try {
+            const currentCurrency = (currency || (typeof window !== 'undefined' ? (localStorage.getItem('app_currency') || 'pen') : 'pen')).toUpperCase();
             // Debug: Log datos de entrada
             console.log('🛒 Applying discount rules to cart:', {
                 cartItems,
                 totalAmount,
-                customerEmail
+                customerEmail,
+                currency: currentCurrency
             });
 
             // Validar que tenemos datos válidos
@@ -31,10 +35,12 @@ export default class DiscountRulesRest {
                 };
             }            const payload = {
                 cart_items: cartItems.map(item => {
+                    const resolved = resolveItemPrices(item, currentCurrency.toLowerCase());
                     const cartItem = {
                         item_id: String(item.item_id || item.id || ''), // Keep as string for UUID
                         quantity: parseInt(item.quantity) || 1,
-                        price: parseFloat(item.price || item.final_price || 0),
+                        price: parseFloat(resolved.price || resolved.finalPrice || 0),
+                        final_price: parseFloat(resolved.finalPrice ?? resolved.price ?? 0),
                         name: String(item.name || item.description || 'Producto sin nombre'),
                         category_id: item.category_id ? String(item.category_id) : null, // Keep as string for UUID
                         type: item.type || 'item', // Preservar tipo para combos
@@ -47,7 +53,8 @@ export default class DiscountRulesRest {
                     return cartItem;
                 }),
                 total_amount: parseFloat(totalAmount) || 0,
-                customer_email: customerEmail || null
+                customer_email: customerEmail || null,
+                currency: currentCurrency
             };
 
             // Debug: Log payload final

@@ -9,13 +9,15 @@ const SYSTEM_FIELDS = [
     { key: "sku", dbKey: "sku", label: "SKU / Código", required: true, description: "Identificador único del producto" },
     { key: "nombre_producto", dbKey: "name", label: "Nombre del Producto", required: true, description: "Título visible del producto" },
     { key: "categoria", dbKey: "category_id", label: "Categoría", required: true, description: "Categoría principal" },
+    { key: "subcategoria", dbKey: "subcategory_id", label: "Subcategoría", required: false, description: "Subcategoría" },
+    { key: "categorias_secundarias", dbKey: "categorias_secundarias", label: "Categorías Secundarias", required: false, description: "Categorías y subcategorías secundarias en formato 'Cat > Subcat' separadas por comas" },
     { key: "precio", dbKey: "price", label: "Precio", required: false, description: "Precio de venta normal" },
     { key: "descripcion", dbKey: "description", label: "Descripción", required: false, description: "Detalle completo del producto" },
     { key: "imagen", dbKey: "image", label: "Imagen Principal (URL)", required: false, description: "Link de imagen (se descarga y convierte a WebP)" },
     { key: "galeria", dbKey: "image", label: "Galería de Imágenes (URLs)", required: false, description: "Links separados por comas" },
+    { key: "pdf", dbKey: "pdf", label: "Fichas Técnicas / PDFs (URL)", required: false, description: "URLs de PDF (ej. Google Drive) en formato 'Nombre: URL, Nombre: URL' o separados por '|'" },
     { key: "marca", dbKey: "brand_id", label: "Marca", required: false, description: "Fabricante / Marca" },
     { key: "collection", dbKey: "collection_id", label: "Colección", required: false, description: "Colección o línea de productos" },
-    { key: "subcategoria", dbKey: "subcategory_id", label: "Subcategoría", required: false, description: "Subcategoría" },
     { key: "descuento", dbKey: "discount", label: "Precio Descuento", required: false, description: "Precio promocional" },
     { key: "stock", dbKey: "stock", label: "Stock / Inventario", required: false, description: "Cantidad disponible" },
     { key: "stock_unlimited", dbKey: "stock_unlimited", label: "Stock Ilimitado", required: false, description: "1 / Sí / True (Si es ilimitado)" },
@@ -46,7 +48,8 @@ const ModalImportItem = ({ gridRef, modalRef, excelTemplate }) => {
     const [previewLoading, setPreviewLoading] = useState(false);
     const [message, setMessage] = useState("");
     const [isError, setIsError] = useState(false);
-    const [importMode, setImportMode] = useState("reset"); // "reset" o "add_update"
+    const [importMode, setImportMode] = useState("add_update"); // "reset" o "add_update"
+    const [forceAllVisible, setForceAllVisible] = useState(false); // false: ocultar productos sin foto, true: todos visibles
     const [step, setStep] = useState("upload"); // "upload", "mapping"
 
     // Preview states
@@ -56,10 +59,11 @@ const ModalImportItem = ({ gridRef, modalRef, excelTemplate }) => {
 
     // Filtrar los campos del sistema activos según lo configurado en Fillable
     const activeFields = SYSTEM_FIELDS.filter(field => {
-        // Campos obligatorios siempre visibles
-        if (field.key === "sku" || field.key === "nombre_producto" || field.key === "categoria") return true;
+        // Campos obligatorios o estructurales siempre visibles
+        if (field.key === "sku" || field.key === "nombre_producto" || field.key === "categoria" || field.key === "categorias_secundarias") return true;
         // Dependencia de imágenes
         if (field.key === "galeria") return Fillable.has("items", "image");
+        if (field.key === "pdf") return true;
 
         // Reglas de negocio especiales evaluadas en Fillable
         if (field.key === "caracteristicas") return Fillable.has("items", "is_features");
@@ -166,6 +170,7 @@ const ModalImportItem = ({ gridRef, modalRef, excelTemplate }) => {
         const formData = new FormData();
         formData.append("file", file);
         formData.append("mode", importMode);
+        formData.append("force_all_visible", forceAllVisible ? "1" : "0");
 
         // Formatear mapeos para el backend
         const formattedMappings = {};
@@ -369,6 +374,40 @@ const ModalImportItem = ({ gridRef, modalRef, excelTemplate }) => {
                         </div>
                     </div>
 
+                    {/* Switch: Visibilidad de productos sin imagen */}
+                    <div className="card border mb-4 shadow-none" style={{ backgroundColor: '#f8f9fa' }}>
+                        <div className="card-body p-3">
+                            <div className="d-flex align-items-center justify-content-between">
+                                <div className="me-3">
+                                    <div className="d-flex align-items-center mb-1">
+                                        <i className={`fas ${forceAllVisible ? "fa-eye text-success" : "fa-eye-slash text-secondary"} me-2`} style={{ fontSize: '15px' }}></i>
+                                        <strong className="text-dark" style={{ fontSize: '13.5px' }}>
+                                            {forceAllVisible 
+                                                ? "Hacer visibles todos los productos (incluso sin fotos)" 
+                                                : "Dejar en no visible por defecto productos sin fotos"}
+                                        </strong>
+                                    </div>
+                                    <small className="text-muted d-block" style={{ fontSize: '12px' }}>
+                                        {forceAllVisible
+                                            ? "Activado: Todos los productos importados se marcarán como visibles en la tienda/catálogo aunque no tengan imágenes."
+                                            : "Por defecto: Los productos que no tengan imagen asociada quedarán como 'No visibles' (ocultos). Solo los que tienen foto serán visibles."}
+                                    </small>
+                                </div>
+                                <div className="form-check form-switch fs-4 mb-0 flex-shrink-0">
+                                    <input
+                                        className="form-check-input"
+                                        type="checkbox"
+                                        role="switch"
+                                        id="switchForceAllVisible"
+                                        checked={forceAllVisible}
+                                        onChange={(e) => setForceAllVisible(e.target.checked)}
+                                        style={{ cursor: 'pointer' }}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     {/* Drag and Drop Zone */}
                     <div className="mb-4">
                         <label className="form-label text-dark fw-bold mb-2">Seleccionar Archivo de Datos</label>
@@ -425,6 +464,40 @@ const ModalImportItem = ({ gridRef, modalRef, excelTemplate }) => {
                         >
                             <i className="fas fa-arrow-left me-2"></i> Cambiar Archivo
                         </button>
+                    </div>
+
+                    {/* Switch: Visibilidad de productos sin imagen en Paso 2 */}
+                    <div className="card border mb-4 shadow-none" style={{ backgroundColor: '#f8f9fa' }}>
+                        <div className="card-body py-2 px-3">
+                            <div className="d-flex align-items-center justify-content-between">
+                                <div className="me-3">
+                                    <div className="d-flex align-items-center">
+                                        <i className={`fas ${forceAllVisible ? "fa-eye text-success" : "fa-eye-slash text-secondary"} me-2`}></i>
+                                        <span className="small text-dark fw-bold">
+                                            {forceAllVisible 
+                                                ? "Hacer visibles todos los productos (incluso sin fotos)" 
+                                                : "Dejar en no visible por defecto productos sin fotos"}
+                                        </span>
+                                    </div>
+                                    <small className="text-muted d-block" style={{ fontSize: '11.5px' }}>
+                                        {forceAllVisible
+                                            ? "Todos los productos importados se marcarán como visibles en el catálogo."
+                                            : "Por defecto, los productos sin imagen quedarán ocultos (no visibles)."}
+                                    </small>
+                                </div>
+                                <div className="form-check form-switch mb-0 flex-shrink-0">
+                                    <input
+                                        className="form-check-input"
+                                        type="checkbox"
+                                        role="switch"
+                                        id="switchForceAllVisibleStep2"
+                                        checked={forceAllVisible}
+                                        onChange={(e) => setForceAllVisible(e.target.checked)}
+                                        style={{ cursor: 'pointer' }}
+                                    />
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div className="row">
@@ -532,7 +605,7 @@ const ModalImportItem = ({ gridRef, modalRef, excelTemplate }) => {
                             {loading ? (
                                 <>
                                     <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                                    Importando ({importMode === 'reset' ? 'Desde cero' : 'Agregar/Actualizar'})...
+                                    Importando ({importMode === 'reset' ? 'Desde cero' : 'Agregar/Actualizar'}, {forceAllVisible ? 'todos visibles' : 'sin foto ocultos'})...
                                 </>
                             ) : (
                                 <>

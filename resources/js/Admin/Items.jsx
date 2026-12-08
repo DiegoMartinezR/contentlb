@@ -1,7 +1,7 @@
 import BaseAdminto from "@Adminto/Base";
 import SwitchFormGroup from "@Adminto/form/SwitchFormGroup";
 import TextareaFormGroup from "@Adminto/form/TextareaFormGroup";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import Swal from "sweetalert2";
@@ -25,6 +25,7 @@ import ItemsGalleryRest from "../Actions/Admin/ItemsGalleryRest";
 import DynamicField from "../Components/Adminto/form/DynamicField";
 import ModalImportItem from "./Components/ModalImportItem";
 import ItemVariantsManager from "./ItemAdminComponents/ItemVariantsManager";
+import AttributeMultiValueInput from "./ItemAdminComponents/AttributeMultiValueInput";
 import Fillable from "../Utils/Fillable";
 import GeneralsRest from "../Actions/Admin/GeneralsRest";
 import { LinkIcon, Link as LinkIcon2 } from "lucide-react";
@@ -37,6 +38,7 @@ const generalsRest = new GeneralsRest();
 
 const Items = ({
     categories,
+    subcategories = [],
     brands,
     collections,
     stores,
@@ -55,8 +57,10 @@ const Items = ({
 
     const idRef = useRef();
     const categoryRef = useRef();
+    const secondaryCategoriesRef = useRef();
     const collectionRef = useRef();
     const subcategoryRef = useRef();
+    const secondarySubcategoriesRef = useRef();
     const brandRef = useRef();
     const badgeRef = useRef();
     const nameRef = useRef();
@@ -64,8 +68,10 @@ const Items = ({
     const sizeRef = useRef();
     const summaryRef = useRef();
     const priceRef = useRef();
+    const priceUsdRef = useRef();
     const providerPriceRef = useRef();
     const discountRef = useRef();
+    const finalPriceUsdRef = useRef();
     const tagsRef = useRef();
     const bannerRef = useRef();
     const imageRef = useRef();
@@ -92,10 +98,57 @@ const Items = ({
     const metaKeywordsRef = useRef();
     const [productFaqs, setProductFaqs] = useState([]);
 
+    // Swatch de color para cards (1 color, 2 colores o textura)
+    const [colorType, setColorType] = useState("single"); // "single", "double", "texture"
+    const [colorHex, setColorHex] = useState("#000000");
+    const [colorHexSecondary, setColorHexSecondary] = useState("#ffffff");
+    const [texturePreview, setTexturePreview] = useState(null);
+
     const [isEditing, setIsEditing] = useState(false);
     const [selectedCategory, setSelectedCategory] = useState(null);
     const [selectedCollection, setSelectedCollection] = useState(null);
     const [selectedStore, setSelectedStore] = useState(null);
+    const [selectedSecondaryCategories, setSelectedSecondaryCategories] = useState([]);
+    const pendingSecondarySubcategoriesRef = useRef(null);
+
+    const availableSecondarySubcategories = useMemo(() => {
+        const catIds = [...(selectedSecondaryCategories || [])];
+        if (selectedCategory && !catIds.some((id) => String(id) === String(selectedCategory))) {
+            catIds.push(selectedCategory);
+        }
+        if (catIds.length === 0) {
+            return [];
+        }
+        const catIdSet = new Set(catIds.map((id) => String(id)));
+        return subcategories.filter((sub) => {
+            if (Array.isArray(sub.categories) && sub.categories.length > 0) {
+                return sub.categories.some((c) => c && catIdSet.has(String(c.id)));
+            }
+            if (sub.category_id && catIdSet.has(String(sub.category_id))) {
+                return true;
+            }
+            return false;
+        });
+    }, [subcategories, selectedSecondaryCategories, selectedCategory]);
+
+    useEffect(() => {
+        if (!secondarySubcategoriesRef.current) return;
+        if (pendingSecondarySubcategoriesRef.current !== null) {
+            $(secondarySubcategoriesRef.current)
+                .val(pendingSecondarySubcategoriesRef.current)
+                .trigger("change.select2");
+            pendingSecondarySubcategoriesRef.current = null;
+            return;
+        }
+        const currentVal = $(secondarySubcategoriesRef.current).val();
+        if (Array.isArray(currentVal) && currentVal.length > 0) {
+            const validIds = new Set(availableSecondarySubcategories.map((s) => String(s.id)));
+            const filtered = currentVal.filter((id) => validIds.has(String(id)));
+            if (filtered.length !== currentVal.length) {
+                $(secondarySubcategoriesRef.current).val(filtered).trigger("change.select2");
+            }
+        }
+    }, [availableSecondarySubcategories]);
 
     /*ADD NEW LINES GALLERY */
     const [gallery, setGallery] = useState([]);
@@ -173,7 +226,8 @@ const Items = ({
 
     const getApplications = async () => {
         const result = await applicationsRest.paginate({
-            page: 1,
+            isLoadingAll: true,
+            take: 1000,
             pageSize: 1000,
         });
         if (result?.data) {
@@ -183,7 +237,8 @@ const Items = ({
 
     const getAttributes = async () => {
         const result = await attributesRest.paginate({
-            page: 1,
+            isLoadingAll: true,
+            take: 1000,
             pageSize: 1000,
         });
         if (result?.data) {
@@ -416,9 +471,23 @@ const Items = ({
         if (idRef.current) idRef.current.value = data?.id || "";
         if (agrupadorRef.current)
             agrupadorRef.current.value = data?.agrupador || "";
+
+        setSelectedCategory(data?.category_id || null);
         $(categoryRef.current)
             .val(data?.category_id || null)
             .trigger("change");
+
+        const secondaryCatIds = Array.isArray(data?.secondary_categories)
+            ? data.secondary_categories.map((c) => c.id)
+            : Array.isArray(data?.secondaryCategories)
+            ? data.secondaryCategories.map((c) => c.id)
+            : [];
+        setSelectedSecondaryCategories(secondaryCatIds);
+        $(secondaryCategoriesRef.current)
+            .val(secondaryCatIds)
+            .trigger("change");
+
+        setSelectedCollection(data?.collection_id || null);
         $(collectionRef.current)
             .val(data?.collection_id || null)
             .trigger("change");
@@ -427,6 +496,16 @@ const Items = ({
             data?.subcategory?.id,
             data?.subcategory?.name,
         );
+
+        const secondarySubIds = Array.isArray(data?.secondary_subcategories)
+            ? data.secondary_subcategories.map((s) => s.id)
+            : Array.isArray(data?.secondarySubcategories)
+            ? data.secondarySubcategories.map((s) => s.id)
+            : [];
+        pendingSecondarySubcategoriesRef.current = secondarySubIds;
+        $(secondarySubcategoriesRef.current)
+            .val(secondarySubIds)
+            .trigger("change");
         $(brandRef.current)
             .val(data?.brand_id || null)
             .trigger("change");
@@ -447,13 +526,21 @@ const Items = ({
         if (agrupadorRef.current)
             agrupadorRef.current.value = data?.agrupador || "";
         if (colorRef.current) colorRef.current.value = data?.color || "";
+        const initColorType = data?.color_type || (data?.texture && !data?.color_hex ? "texture" : data?.color_hex_secondary ? "double" : "single");
+        setColorType(initColorType);
+        setColorHex(data?.color_hex || (data?.color?.startsWith("#") ? data.color : "#000000"));
+        setColorHexSecondary(data?.color_hex_secondary || "#ffffff");
+        setTexturePreview(data?.texture ? `/storage/images/item/${data.texture}` : null);
         if (sizeRef.current) sizeRef.current.value = data?.size || "";
         if (summaryRef.current) summaryRef.current.value = data?.summary || "";
         if (priceRef.current) priceRef.current.value = data?.price || 0;
+        if (priceUsdRef.current) priceUsdRef.current.value = data?.price_usd !== null && data?.price_usd !== undefined ? data.price_usd : "";
         if (providerPriceRef.current)
             providerPriceRef.current.value = data?.provider_price || 0;
         if (discountRef.current)
             discountRef.current.value = data?.discount || 0;
+        if (finalPriceUsdRef.current)
+            finalPriceUsdRef.current.value = data?.final_price_usd !== null && data?.final_price_usd !== undefined ? data.final_price_usd : "";
         if (weightRef.current) weightRef.current.value = data?.weight || 0;
 
         // SEO
@@ -464,7 +551,32 @@ const Items = ({
         const loadedFaqs = Array.isArray(data?.faqs) ? data.faqs : [];
         setProductFaqs(loadedFaqs);
 
-        SetSelectValue(tagsRef.current, data?.tags ?? [], "id", "name");
+        // Cargar TODOS los tags asociados (activos, programados o expirados) para poder verlos y desvincularlos
+        const rawItemTags =
+            Array.isArray(data?.all_tags) && data.all_tags.length > 0
+                ? data.all_tags
+                : Array.isArray(data?.allTags) && data.allTags.length > 0
+                    ? data.allTags
+                    : (data?.tags ?? []);
+
+        const nowMs = Date.now();
+        const formattedItemTags = rawItemTags.map((t) => {
+            let label = t.name;
+            if (t.end_date) {
+                const endMs = new Date(String(t.end_date).replace(" ", "T")).getTime();
+                if (!isNaN(endMs) && endMs < nowMs) {
+                    label = `${t.name} (Campaña expirada)`;
+                }
+            } else if (t.start_date) {
+                const startMs = new Date(String(t.start_date).replace(" ", "T")).getTime();
+                if (!isNaN(startMs) && startMs > nowMs) {
+                    label = `${t.name} (Campaña programada)`;
+                }
+            }
+            return { ...t, display_name: label };
+        });
+
+        SetSelectValue(tagsRef.current, formattedItemTags, "id", "display_name");
 
         if (bannerRef.current) bannerRef.current.value = null;
         if (imageRef.current) imageRef.current.value = null;
@@ -679,19 +791,26 @@ const Items = ({
         const request = {
             id: idRef.current?.value || undefined,
             category_id: categoryRef.current?.value,
+            secondary_categories: $(secondaryCategoriesRef.current).val() || [],
             collection_id: collectionRef.current?.value || null,
             subcategory_id: subcategoryRef.current?.value,
+            secondary_subcategories: $(secondarySubcategoriesRef.current).val() || [],
             brand_id: brandRef.current?.value,
             badge_id: (Array.isArray($(badgeRef.current).val()) ? $(badgeRef.current).val()[0] : $(badgeRef.current).val()) || null,
             badges: $(badgeRef.current).val() || [],
             name: nameRef.current?.value,
             sku: skuRef.current?.value,
-            color: colorRef.current?.value,
+            color: colorRef.current?.value || "",
+            color_type: colorType || "single",
+            color_hex: colorType === "texture" ? "" : (colorHex || ""),
+            color_hex_secondary: colorType === "double" ? (colorHexSecondary || "") : "",
             size: sizeRef.current?.value,
             summary: summaryRef.current?.value,
             price: priceRef.current?.value || 0,
+            price_usd: priceUsdRef.current?.value !== "" && priceUsdRef.current?.value !== undefined ? parseFloat(priceUsdRef.current.value) : null,
             provider_price: providerPriceRef.current?.value || 0,
             discount: discountRef.current?.value || 0,
+            final_price_usd: finalPriceUsdRef.current?.value !== "" && finalPriceUsdRef.current?.value !== undefined ? parseFloat(finalPriceUsdRef.current.value) : null,
             tags: $(tagsRef.current).val(),
             description:
                 descriptionRef.current?.value ||
@@ -762,6 +881,17 @@ const Items = ({
                         formData.append("amenities", JSON.stringify([]));
                     }
                 }
+            } else if (key === "secondary_categories" || key === "secondary_subcategories") {
+                const arr = request[key];
+                if (Array.isArray(arr)) {
+                    if (arr.length > 0) {
+                        arr.forEach((val, index) => {
+                            formData.append(`${key}[${index}]`, val);
+                        });
+                    } else {
+                        formData.append(key, JSON.stringify([]));
+                    }
+                }
             } else if (key === "applications") {
                 // Enviar applications como array de items individuales
                 const applicationsValue = request[key];
@@ -816,7 +946,12 @@ const Items = ({
                     formData.append(key, request[key]);
                 }
             } else {
-                formData.append(key, request[key]);
+                const val = request[key];
+                if (val === null || val === undefined || val === "null" || val === "undefined") {
+                    formData.append(key, "");
+                } else {
+                    formData.append(key, val);
+                }
             }
         }
 
@@ -968,6 +1103,10 @@ const Items = ({
         setGallery([]);
         setPdfs([]);
         setVideos([]);
+        setColorType("single");
+        setColorHex("#000000");
+        setColorHexSecondary("#ffffff");
+        setTexturePreview(null);
     };
 
     const onVisibleChange = async ({ id, value }) => {
@@ -1227,6 +1366,7 @@ const Items = ({
                 gridRef={gridRef}
                 title="Items"
                 rest={itemsRest}
+                withRelations="images,specifications,tags,allTags,badges,applications,attributes,subcategory"
                 toolBar={(container) => {
                     Fillable.has("items", "file_catalogo_general") &&
                         container.unshift({
@@ -1926,7 +2066,7 @@ const Items = ({
                     },
                     {
                         caption: "Acciones",
-                        width: "130px",
+                        width: "160px",
                         cellTemplate: (container, { data }) => {
                             container.css("text-overflow", "unset");
                             container.append(
@@ -1957,6 +2097,18 @@ const Items = ({
                                     title: "Clonar",
                                     icon: "fa fa-clone",
                                     onClick: () => onCloneClicked(data),
+                                }),
+                            );
+                            container.append(
+                                DxButton({
+                                    className: "btn btn-xs btn-soft-success",
+                                    title: "Ver producto",
+                                    icon: "fa fa-eye",
+                                    onClick: () =>
+                                        window.open(
+                                            `/product/${data.slug || data.id}`,
+                                            "_blank",
+                                        ),
                                 }),
                             );
                             container.append(
@@ -2348,7 +2500,8 @@ const Items = ({
                                                 <div className="col-md-6">
                                                     <InputFormGroup
                                                         eRef={colorRef}
-                                                        label="Color"
+                                                        label="Nombre del color"
+                                                        placeholder="Ej: Azul Marino, Rojo / Negro, Roble"
                                                         hidden={
                                                             !Fillable.has(
                                                                 "items",
@@ -2381,6 +2534,202 @@ const Items = ({
                                                         }
                                                     />
                                                 </div>
+
+                                                {/* Selector y Previsualizador de Muestra de Color / Swatch */}
+                                                <div className="col-12 mt-2">
+                                                    <div className="card border bg-light shadow-none mb-3">
+                                                        <div className="card-body p-3">
+                                                            <div className="d-flex align-items-center justify-content-between mb-2">
+                                                                <label className="form-label fw-bold mb-0 text-dark d-flex align-items-center">
+                                                                    <i className="fas fa-palette text-primary me-2"></i>
+                                                                    Muestra de Color / Swatch para Cards
+                                                                </label>
+                                                                <span className="badge bg-secondary text-white font-monospace" style={{ fontSize: "11px" }}>
+                                                                    Círculo en Card
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-muted small mb-2">
+                                                                Elige cómo se pintará el circulito de selección de este producto/variante en las tarjetas del catálogo:
+                                                            </p>
+
+                                                            {/* Selector de modo */}
+                                                            <div className="btn-group btn-group-sm mb-3 w-100" role="group">
+                                                                <button
+                                                                    type="button"
+                                                                    className={`btn ${colorType === "single" ? "btn-primary fw-bold" : "btn-outline-secondary"}`}
+                                                                    onClick={() => setColorType("single")}
+                                                                >
+                                                                    <i className="fas fa-circle me-1"></i> 1 Color
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className={`btn ${colorType === "double" ? "btn-primary fw-bold" : "btn-outline-secondary"}`}
+                                                                    onClick={() => setColorType("double")}
+                                                                >
+                                                                    <i className="fas fa-adjust me-1"></i> 2 Colores (Bicolor)
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className={`btn ${colorType === "texture" ? "btn-primary fw-bold" : "btn-outline-secondary"}`}
+                                                                    onClick={() => setColorType("texture")}
+                                                                >
+                                                                    <i className="fas fa-image me-1"></i> Textura (Imagen)
+                                                                </button>
+                                                            </div>
+
+                                                            <div className="row align-items-center g-3">
+                                                                <div className="col-md-8">
+                                                                    {colorType === "single" && (
+                                                                        <div>
+                                                                            <label className="form-label small text-muted mb-1">Color (Hexadecimal):</label>
+                                                                            <div className="input-group input-group-sm">
+                                                                                <input
+                                                                                    type="color"
+                                                                                    className="form-control form-control-color"
+                                                                                    value={colorHex || "#000000"}
+                                                                                    onChange={(e) => setColorHex(e.target.value)}
+                                                                                    style={{ width: "46px", height: "34px", cursor: "pointer", padding: "2px" }}
+                                                                                    title="Seleccionar color"
+                                                                                />
+                                                                                <input
+                                                                                    type="text"
+                                                                                    className="form-control font-monospace"
+                                                                                    value={colorHex || ""}
+                                                                                    placeholder="#000000"
+                                                                                    maxLength={7}
+                                                                                    onChange={(e) => setColorHex(e.target.value)}
+                                                                                />
+                                                                            </div>
+                                                                        </div>
+                                                                    )}
+
+                                                                    {colorType === "double" && (
+                                                                        <div className="row g-2">
+                                                                            <div className="col-6">
+                                                                                <label className="form-label small text-muted mb-1">Color 1 (Mitad 1):</label>
+                                                                                <div className="input-group input-group-sm">
+                                                                                    <input
+                                                                                        type="color"
+                                                                                        className="form-control form-control-color"
+                                                                                        value={colorHex || "#000000"}
+                                                                                        onChange={(e) => setColorHex(e.target.value)}
+                                                                                        style={{ width: "42px", height: "34px", cursor: "pointer", padding: "2px" }}
+                                                                                        title="Color 1"
+                                                                                    />
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        className="form-control font-monospace"
+                                                                                        value={colorHex || ""}
+                                                                                        placeholder="#000000"
+                                                                                        maxLength={7}
+                                                                                        onChange={(e) => setColorHex(e.target.value)}
+                                                                                    />
+                                                                                </div>
+                                                                            </div>
+                                                                            <div className="col-6">
+                                                                                <label className="form-label small text-muted mb-1">Color 2 (Mitad 2):</label>
+                                                                                <div className="input-group input-group-sm">
+                                                                                    <input
+                                                                                        type="color"
+                                                                                        className="form-control form-control-color"
+                                                                                        value={colorHexSecondary || "#ffffff"}
+                                                                                        onChange={(e) => setColorHexSecondary(e.target.value)}
+                                                                                        style={{ width: "42px", height: "34px", cursor: "pointer", padding: "2px" }}
+                                                                                        title="Color 2"
+                                                                                    />
+                                                                                    <input
+                                                                                        type="text"
+                                                                                        className="form-control font-monospace"
+                                                                                        value={colorHexSecondary || ""}
+                                                                                        placeholder="#ffffff"
+                                                                                        maxLength={7}
+                                                                                        onChange={(e) => setColorHexSecondary(e.target.value)}
+                                                                                    />
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+                                                                    )}
+
+                                                                    {colorType === "texture" && (
+                                                                        <div>
+                                                                            <label className="form-label small text-muted mb-1">
+                                                                                Subir imagen de Textura para la muestra:
+                                                                            </label>
+                                                                            <div className="d-flex align-items-center gap-2">
+                                                                                <input
+                                                                                    type="file"
+                                                                                    accept="image/*"
+                                                                                    className="form-control form-control-sm"
+                                                                                    onChange={(e) => {
+                                                                                        const file = e.target.files[0];
+                                                                                        if (file) {
+                                                                                            if (textureRef.current) {
+                                                                                                const dataTransfer = new DataTransfer();
+                                                                                                dataTransfer.items.add(file);
+                                                                                                textureRef.current.files = dataTransfer.files;
+                                                                                            }
+                                                                                            if (textureRef.image) {
+                                                                                                textureRef.image.src = URL.createObjectURL(file);
+                                                                                            }
+                                                                                            setTexturePreview(URL.createObjectURL(file));
+                                                                                        }
+                                                                                    }}
+                                                                                />
+                                                                                {texturePreview && (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        className="btn btn-sm btn-outline-danger"
+                                                                                        title="Quitar textura"
+                                                                                        onClick={() => {
+                                                                                            if (textureRef.current) textureRef.current.value = "";
+                                                                                            if (textureRef.image) textureRef.image.src = "/api/cover/thumbnail/null";
+                                                                                            if (textureRef.deleteRef) textureRef.deleteRef.value = "DELETE";
+                                                                                            setTexturePreview(null);
+                                                                                        }}
+                                                                                    >
+                                                                                        <i className="fas fa-times"></i>
+                                                                                    </button>
+                                                                                )}
+                                                                            </div>
+                                                                            <small className="text-muted d-block mt-1">
+                                                                                También sincronizado con el campo Textura en la sección de Imágenes.
+                                                                            </small>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+
+                                                                {/* Previsualización del círculo */}
+                                                                <div className="col-md-4 d-flex flex-column align-items-center justify-content-center">
+                                                                    <span className="small text-muted mb-1 fw-medium">Vista Previa:</span>
+                                                                    <div
+                                                                        style={{
+                                                                            width: "42px",
+                                                                            height: "42px",
+                                                                            borderRadius: "50%",
+                                                                            border: "2px solid #222222",
+                                                                            boxShadow: "0 2px 5px rgba(0,0,0,0.2)",
+                                                                            ...(colorType === "texture"
+                                                                                ? {
+                                                                                      backgroundImage: texturePreview ? `url("${texturePreview}")` : "none",
+                                                                                      backgroundColor: texturePreview ? "transparent" : "#d1d5db",
+                                                                                      backgroundSize: "cover",
+                                                                                      backgroundPosition: "center",
+                                                                                  }
+                                                                                : colorType === "double"
+                                                                                ? {
+                                                                                      background: `linear-gradient(135deg, ${colorHex || "#000000"} 50%, ${colorHexSecondary || "#ffffff"} 50%)`,
+                                                                                  }
+                                                                                : {
+                                                                                      backgroundColor: colorHex || "#000000",
+                                                                                  }),
+                                                                        }}
+                                                                        title="Así se verá el círculo en las tarjetas de productos"
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -2395,35 +2744,7 @@ const Items = ({
                                             </h6>
                                         </div>
                                         <div className="card-body">
-                                            <SelectFormGroup
-                                                eRef={categoryRef}
-                                                label="Categoría"
-                                                required
-                                                dropdownParent="#principal-container"
-                                                onChange={(e) =>
-                                                    setSelectedCategory(
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                hidden={
-                                                    !Fillable.has(
-                                                        "items",
-                                                        "category_id",
-                                                    )
-                                                }
-                                            >
-                                                {categories.map(
-                                                    (item, index) => (
-                                                        <option
-                                                            key={index}
-                                                            value={item.id}
-                                                        >
-                                                            {item.name}
-                                                        </option>
-                                                    ),
-                                                )}
-                                            </SelectFormGroup>
-
+                                            {/* 1. Colección */}
                                             <SelectFormGroup
                                                 eRef={collectionRef}
                                                 label="Colección"
@@ -2452,9 +2773,40 @@ const Items = ({
                                                 )}
                                             </SelectFormGroup>
 
+                                            {/* 2. Categoría Principal */}
+                                            <SelectFormGroup
+                                                eRef={categoryRef}
+                                                label="Categoría Principal"
+                                                required
+                                                dropdownParent="#principal-container"
+                                                onChange={(e) =>
+                                                    setSelectedCategory(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                hidden={
+                                                    !Fillable.has(
+                                                        "items",
+                                                        "category_id",
+                                                    )
+                                                }
+                                            >
+                                                {categories.map(
+                                                    (item, index) => (
+                                                        <option
+                                                            key={index}
+                                                            value={item.id}
+                                                        >
+                                                            {item.name}
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </SelectFormGroup>
+
+                                            {/* 3. Subcategoría Principal */}
                                             <SelectAPIFormGroup
                                                 eRef={subcategoryRef}
-                                                label="Subcategoría"
+                                                label="Subcategoría Principal"
                                                 searchAPI="/api/admin/subcategories/paginate"
                                                 searchBy="name"
                                                 filter={[
@@ -2470,6 +2822,56 @@ const Items = ({
                                                     )
                                                 }
                                             />
+
+                                            {/* 4. Categorías Secundarias (opcional) */}
+                                            <SelectFormGroup
+                                                eRef={secondaryCategoriesRef}
+                                                label="Categorías Secundarias (opcional)"
+                                                dropdownParent="#principal-container"
+                                                multiple
+                                                onChange={(e) => {
+                                                    const val = $(e.target).val();
+                                                    setSelectedSecondaryCategories(
+                                                        Array.isArray(val)
+                                                            ? val
+                                                            : val
+                                                            ? [val]
+                                                            : [],
+                                                    );
+                                                }}
+                                            >
+                                                {categories.map(
+                                                    (item, index) => (
+                                                        <option
+                                                            key={index}
+                                                            value={item.id}
+                                                        >
+                                                            {item.name}
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </SelectFormGroup>
+
+                                            {/* 5. Subcategorías Secundarias (opcional) */}
+                                            <SelectFormGroup
+                                                eRef={secondarySubcategoriesRef}
+                                                label="Subcategorías Secundarias (opcional)"
+                                                dropdownParent="#principal-container"
+                                                multiple
+                                                changeWith={[availableSecondarySubcategories]}
+                                                reinitOnUpdate={true}
+                                            >
+                                                {availableSecondarySubcategories.map(
+                                                    (item, index) => (
+                                                        <option
+                                                            key={item.id || index}
+                                                            value={item.id}
+                                                        >
+                                                            {item.name}
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </SelectFormGroup>
 
                                             <SelectFormGroup
                                                 eRef={brandRef}
@@ -2635,13 +3037,26 @@ const Items = ({
                                                 </h6>
                                             </div>
                                             <div className="card-body">
-                                                <InputFormGroup
-                                                    eRef={priceRef}
-                                                    label="Precio de Venta"
-                                                    type="number"
-                                                    step="0.01"
-                                                    required
-                                                />
+                                                <div className="row">
+                                                    <div className="col-md-6">
+                                                        <InputFormGroup
+                                                            eRef={priceRef}
+                                                            label="Precio de Venta (S/)"
+                                                            type="number"
+                                                            step="0.01"
+                                                            required
+                                                        />
+                                                    </div>
+                                                    <div className="col-md-6">
+                                                        <InputFormGroup
+                                                            eRef={priceUsdRef}
+                                                            label="Precio de Venta ($ USD)"
+                                                            type="number"
+                                                            step="0.01"
+                                                            placeholder="Opcional (Prioridad 1)"
+                                                        />
+                                                    </div>
+                                                </div>
                                                 {Fillable.has(
                                                     "items",
                                                     "provider_price",
@@ -2653,12 +3068,29 @@ const Items = ({
                                                             step="0.01"
                                                         />
                                                     )}
-                                                <InputFormGroup
-                                                    eRef={discountRef}
-                                                    label="Precio con Descuento"
-                                                    type="number"
-                                                    step="0.01"
-                                                />
+                                                <div className="row">
+                                                    <div className="col-md-6">
+                                                        <InputFormGroup
+                                                            eRef={discountRef}
+                                                            label="Precio Oferta (S/)"
+                                                            type="number"
+                                                            step="0.01"
+                                                        />
+                                                    </div>
+                                                    <div className="col-md-6">
+                                                        <InputFormGroup
+                                                            eRef={finalPriceUsdRef}
+                                                            label="Precio Oferta ($ USD)"
+                                                            type="number"
+                                                            step="0.01"
+                                                            placeholder="Opcional (Prioridad 1)"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <small className="text-muted d-block mt-1">
+                                                    <i className="fas fa-info-circle me-1"></i>
+                                                    Si no se definen precios en dólares ($), el sistema convertirá automáticamente los precios en soles según el tipo de cambio configurado en Generales.
+                                                </small>
                                             </div>
                                         </div>
                                     </div>
@@ -2752,6 +3184,14 @@ const Items = ({
                                                     label="Textura"
                                                     aspect={1}
                                                     col="col-md-6"
+                                                    onChange={(e) => {
+                                                        const file = e.target.files?.[0];
+                                                        if (file) {
+                                                            setTexturePreview(URL.createObjectURL(file));
+                                                        } else {
+                                                            setTexturePreview(null);
+                                                        }
+                                                    }}
                                                     hidden={
                                                         !Fillable.has(
                                                             "items",
@@ -4215,43 +4655,31 @@ const Items = ({
                                                                                             />
                                                                                         </div>
                                                                                     ) : (
-                                                                                        <input
+                                                                                        <AttributeMultiValueInput
                                                                                             type={
                                                                                                 selectedAttr?.type ===
-                                                                                                    "number"
+                                                                                                "number"
                                                                                                     ? "number"
                                                                                                     : "text"
                                                                                             }
-                                                                                            className="form-control"
                                                                                             placeholder={
                                                                                                 selectedAttr
-                                                                                                    ? `Ingresa ${selectedAttr.name.toLowerCase()}${selectedAttr?.unit ? ` en ${selectedAttr.unit}` : ""}`
+                                                                                                    ? `Ingresa ${selectedAttr.name.toLowerCase()}${selectedAttr?.unit ? ` en ${selectedAttr.unit}` : ""} (Enter para agregar)`
                                                                                                     : "Selecciona un atributo primero"
                                                                                             }
-                                                                                            value={
-                                                                                                attr.value
-                                                                                            }
-                                                                                            disabled={
-                                                                                                !selectedAttr
-                                                                                            }
-                                                                                            onChange={(
-                                                                                                e,
-                                                                                            ) => {
-                                                                                                const newAttrs =
-                                                                                                    [
-                                                                                                        ...itemAttributes,
-                                                                                                    ];
+                                                                                            unit={selectedAttr?.unit || ""}
+                                                                                            value={attr.value || ""}
+                                                                                            disabled={!selectedAttr}
+                                                                                            onChange={(newVal) => {
+                                                                                                const newAttrs = [
+                                                                                                    ...itemAttributes,
+                                                                                                ];
                                                                                                 newAttrs[
                                                                                                     index
-                                                                                                ].value =
-                                                                                                    e.target.value;
+                                                                                                ].value = newVal;
                                                                                                 setItemAttributes(
                                                                                                     newAttrs,
                                                                                                 );
-                                                                                            }}
-                                                                                            style={{
-                                                                                                borderRadius:
-                                                                                                    "8px",
                                                                                             }}
                                                                                         />
                                                                                     )}

@@ -1,11 +1,12 @@
 import React from "react";
 import { motion } from "framer-motion";
 import Number2Currency, { CurrencySymbol } from "../../../Utils/Number2Currency";
+import { resolveItemPrices } from "../../../Utils/PriceHelper";
 import { Minus, Plus, Trash2, Package, Bed, Calendar, Users, Moon } from "lucide-react";
 import Tippy from "@tippyjs/react";
 import Swal from "sweetalert2";
 
-const CartItemRow = ({ setCart, index, ...item }) => {
+const CartItemRow = ({ setCart, index, activeCurrency, ...item }) => {
     const isCombo = item.type === 'combo';
     const isBooking = item.type === 'booking';
     
@@ -75,12 +76,16 @@ const CartItemRow = ({ setCart, index, ...item }) => {
         'executive': 'Ejecutiva',
     };
 
-    // Determinar precio final según si es combo, booking o item
+    // Determinar precio normal y precio final según moneda activa y si es combo, booking o item
+    const resolvedPricing = resolveItemPrices(item, activeCurrency);
+    const regularPrice = isBooking ? item.total_price : resolvedPricing.price;
     const finalPrice = isBooking
         ? item.total_price // Para reservas usar el total_price
-        : (isCombo 
-            ? (item.final_price || item.price) // Para combos usar final_price o price
-            : (item.discount > 0 ? Math.min(item.price, item.discount) : item.price));
+        : (resolvedPricing.finalPrice ?? resolvedPricing.final_price ?? resolvedPricing.price);
+    const hasOffer = !isBooking && regularPrice > finalPrice && finalPrice > 0;
+    const discountPercent = hasOffer && regularPrice > 0
+        ? Math.round((1 - (finalPrice / regularPrice)) * 100)
+        : Number(item?.discount_percent || 0);
 
     // Renderizar componente especial para reservas
     if (isBooking) {
@@ -169,7 +174,7 @@ const CartItemRow = ({ setCart, index, ...item }) => {
                             {/* Las reservas no tienen cantidad editable */}
                             <div className="text-xs text-gray-600 bg-white px-3 py-1.5 rounded-full border border-blue-200">
                                 <span className="font-medium">
-                                    S/ {(item.total_price / item.nights).toFixed(2)} × {item.nights} {item.nights === 1 ? 'noche' : 'noches'}
+                                    {CurrencySymbol()} {Number2Currency(item.total_price / item.nights)} × {item.nights} {item.nights === 1 ? 'noche' : 'noches'}
                                 </span>
                             </div>
                             
@@ -236,25 +241,16 @@ const CartItemRow = ({ setCart, index, ...item }) => {
                     </Tippy>
                 </div>
                 
-                {!isCombo && item?.discount > 0 && (
+                {hasOffer && (
                     <div className="text-sm text-gray-500 mb-2">
                         <span className="line-through mr-2">
-                            {Number2Currency(item.price)}
+                            {CurrencySymbol(activeCurrency)} {Number2Currency(regularPrice)}
                         </span>
-                        <span className="text-red-500">
-                            -{Number(item.discount_percent).toFixed(0)}%
-                        </span>
-                    </div>
-                )}
-
-                {isCombo && item?.discount > 0 && (
-                    <div className="text-sm text-gray-500 mb-2">
-                        <span className="line-through mr-2">
-                            {CurrencySymbol()} {Number2Currency(item.price)}
-                        </span>
-                        <span className="text-red-500">
-                            -{Number(item.discount_percent).toFixed(0)}%
-                        </span>
+                        {discountPercent > 0 && (
+                            <span className="text-red-500">
+                                -{Number(discountPercent).toFixed(0)}%
+                            </span>
+                        )}
                     </div>
                 )}
 
@@ -284,7 +280,7 @@ const CartItemRow = ({ setCart, index, ...item }) => {
                     </div>
                     
                     <span className="font-semibold text-gray-900">
-                        {CurrencySymbol()} {Number2Currency(finalPrice * item.quantity)}
+                        {CurrencySymbol(activeCurrency)} {Number2Currency(finalPrice * item.quantity)}
                     </span>
                 </div>
             </div>

@@ -137,6 +137,21 @@ const Generals = ({
             "checkout_openpay_private_key",
             "checkout_openpay_commission",
             "checkout_openpay_sandbox_mode",
+            "checkout_izipay",
+            "checkout_izipay_name",
+            "checkout_izipay_client_id",
+            "checkout_izipay_public_key",
+            "checkout_izipay_sha256_key",
+            "checkout_izipay_rsa_key",
+            "checkout_izipay_sandbox_mode",
+            "checkout_izipay_supports_usd",
+            "checkout_izipay_commission",
+            "checkout_powerpay",
+            "checkout_powerpay_name",
+            "checkout_powerpay_merchant_id",
+            "checkout_powerpay_secret_key",
+            "checkout_powerpay_sandbox_mode",
+            "checkout_powerpay_commission",
             "checkout_dwallet",
             "checkout_dwallet_qr",
             "checkout_dwallet_name",
@@ -169,6 +184,7 @@ const Generals = ({
         shippingfree: [
             "shipping_free",
             "igv_checkout",
+            "igv_type",
             "currency",
             "exchange_rate_usd_pen",
             "additional_shipping_costs",
@@ -538,6 +554,9 @@ const Generals = ({
         igvCheckout:
             generals.find((x) => x.correlative == "igv_checkout")
                 ?.description ?? "",
+        igvType:
+            generals.find((x) => x.correlative == "igv_type")
+                ?.description || "included",
         shippingFree:
             generals.find((x) => x.correlative == "shipping_free")
                 ?.description ?? "",
@@ -671,6 +690,54 @@ const Generals = ({
             generals.find(
                 (x) => x.correlative == "checkout_openpay_sandbox_mode",
             )?.description ?? "false",
+        checkout_izipay:
+            generals.find((x) => x.correlative == "checkout_izipay")
+                ?.description ?? "false",
+        checkout_izipay_name:
+            generals.find((x) => x.correlative == "checkout_izipay_name")
+                ?.description ?? "Izipay - Tarjetas y Billeteras",
+        checkout_izipay_client_id:
+            generals.find((x) => x.correlative == "checkout_izipay_client_id")
+                ?.description ?? "",
+        checkout_izipay_public_key:
+            generals.find((x) => x.correlative == "checkout_izipay_public_key")
+                ?.description ?? "",
+        checkout_izipay_sha256_key:
+            generals.find((x) => x.correlative == "checkout_izipay_sha256_key")
+                ?.description ?? "",
+        checkout_izipay_rsa_key:
+            generals.find((x) => x.correlative == "checkout_izipay_rsa_key")
+                ?.description ?? "",
+        checkout_izipay_sandbox_mode:
+            generals.find(
+                (x) => x.correlative == "checkout_izipay_sandbox_mode",
+            )?.description ?? "true",
+        checkout_izipay_supports_usd:
+            generals.find(
+                (x) => x.correlative == "checkout_izipay_supports_usd",
+            )?.description ?? "false",
+        checkout_izipay_commission:
+            generals.find((x) => x.correlative == "checkout_izipay_commission")
+                ?.description ?? "",
+        checkout_powerpay:
+            generals.find((x) => x.correlative == "checkout_powerpay")
+                ?.description ?? "false",
+        checkout_powerpay_name:
+            generals.find((x) => x.correlative == "checkout_powerpay_name")
+                ?.description ?? "Powerpay (BBVA - Cuotas sin intereses)",
+        checkout_powerpay_merchant_id:
+            generals.find((x) => x.correlative == "checkout_powerpay_merchant_id")
+                ?.description ?? "",
+        checkout_powerpay_secret_key:
+            generals.find((x) => x.correlative == "checkout_powerpay_secret_key")
+                ?.description ?? "",
+        checkout_powerpay_sandbox_mode:
+            generals.find(
+                (x) => x.correlative == "checkout_powerpay_sandbox_mode",
+            )?.description ?? "true",
+        checkout_powerpay_commission:
+            generals.find((x) => x.correlative == "checkout_powerpay_commission")
+                ?.description ?? "",
         checkout_dwallet:
             generals.find((x) => x.correlative == "checkout_dwallet")
                 ?.description ?? "",
@@ -1609,6 +1676,11 @@ const Generals = ({
                 description: formData.igvCheckout || "",
             },
             {
+                correlative: "igv_type",
+                name: "Tipo de aplicación de IGV",
+                description: formData.igvType || "included",
+            },
+            {
                 correlative: "currency",
                 name: "Moneda",
                 description: formData.currency || "",
@@ -1768,6 +1840,81 @@ const Generals = ({
                 correlative: "checkout_openpay_sandbox_mode",
                 name: "Modo Sandbox OpenPay",
                 description: formData.checkout_openpay_sandbox_mode || "false",
+            },
+            {
+                correlative: "checkout_izipay",
+                name: "Habilitar Izipay",
+                description: formData.checkout_izipay || "false",
+            },
+            {
+                correlative: "checkout_izipay_name",
+                name: "Título de Izipay",
+                description: formData.checkout_izipay_name || "",
+            },
+            {
+                correlative: "checkout_izipay_client_id",
+                name: "Izipay - Código de Comercio / Client ID",
+                description: formData.checkout_izipay_client_id || "",
+            },
+            {
+                correlative: "checkout_izipay_public_key",
+                name: "Izipay - Clave Pública / Client Key",
+                description: formData.checkout_izipay_public_key || "",
+            },
+            {
+                correlative: "checkout_izipay_sha256_key",
+                name: "Izipay - Clave HASH / Firma",
+                description: formData.checkout_izipay_sha256_key || "",
+            },
+            {
+                correlative: "checkout_izipay_rsa_key",
+                name: "Izipay - Clave Pública RSA",
+                description: formData.checkout_izipay_rsa_key || "",
+            },
+            {
+                correlative: "checkout_izipay_sandbox_mode",
+                name: "Izipay - Modo Sandbox",
+                description: formData.checkout_izipay_sandbox_mode || "false",
+            },
+            {
+                correlative: "checkout_izipay_supports_usd",
+                name: "Izipay - Soporte USD",
+                description: formData.checkout_izipay_supports_usd || "false",
+            },
+            {
+                correlative: "checkout_izipay_commission",
+                name: "Izipay - Comisión (%)",
+                description: formData.checkout_izipay_commission || "",
+            },
+            {
+                correlative: "checkout_powerpay",
+                name: "Habilitar Powerpay",
+                description: formData.checkout_powerpay || "false",
+            },
+            {
+                correlative: "checkout_powerpay_name",
+                name: "Powerpay - Título",
+                description: formData.checkout_powerpay_name || "",
+            },
+            {
+                correlative: "checkout_powerpay_merchant_id",
+                name: "Powerpay - Merchant ID",
+                description: formData.checkout_powerpay_merchant_id || "",
+            },
+            {
+                correlative: "checkout_powerpay_secret_key",
+                name: "Powerpay - Secret Key",
+                description: formData.checkout_powerpay_secret_key || "",
+            },
+            {
+                correlative: "checkout_powerpay_sandbox_mode",
+                name: "Powerpay - Modo Sandbox",
+                description: formData.checkout_powerpay_sandbox_mode || "false",
+            },
+            {
+                correlative: "checkout_powerpay_commission",
+                name: "Powerpay - Comisión (%)",
+                description: formData.checkout_powerpay_commission || "",
             },
             {
                 correlative: "checkout_dwallet",
@@ -3727,6 +3874,42 @@ const Generals = ({
                                             generals,
                                             (general) =>
                                                 general.correlative ===
+                                                "checkout_izipay",
+                                        ) && (
+                                            <a
+                                                className="nav-link mb-1"
+                                                id="v-izipay-tab"
+                                                data-bs-toggle="pill"
+                                                href="#v-izipay"
+                                                role="tab"
+                                                aria-controls="v-izipay"
+                                                aria-selected="false"
+                                            >
+                                                Izipay
+                                            </a>
+                                        )}
+                                        {some(
+                                            generals,
+                                            (general) =>
+                                                general.correlative ===
+                                                "checkout_powerpay",
+                                        ) && (
+                                            <a
+                                                className="nav-link mb-1"
+                                                id="v-powerpay-tab"
+                                                data-bs-toggle="pill"
+                                                href="#v-powerpay"
+                                                role="tab"
+                                                aria-controls="v-powerpay"
+                                                aria-selected="false"
+                                            >
+                                                Powerpay (BBVA)
+                                            </a>
+                                        )}
+                                        {some(
+                                            generals,
+                                            (general) =>
+                                                general.correlative ===
                                                 "checkout_dwallet",
                                         ) && (
                                             <a
@@ -4487,6 +4670,284 @@ const Generals = ({
                                                         American Express
                                                     </li>
                                                 </ul>
+                                            </div>
+                                        </div>
+                                    </ConditionalField>
+                                    <ConditionalField correlative="checkout_izipay">
+                                        <div
+                                            className="tab-pane fade"
+                                            id="v-izipay"
+                                            role="tabpanel"
+                                            aria-labelledby="v-izipay-tab"
+                                        >
+                                            <div className="mb-2">
+                                                <div className="form-check">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="form-check-input"
+                                                        id="checkout-izipay"
+                                                        checked={formData.checkout_izipay === "true" || formData.checkout_izipay === "1" || formData.checkout_izipay === true}
+                                                        onChange={(e) => setFormData({ ...formData, checkout_izipay: String(e.target.checked) })}
+                                                    />
+                                                    <label className="form-check-label form-label" htmlFor="checkout-izipay">
+                                                        Habilitar pago con Izipay
+                                                        <small className="text-muted d-block">
+                                                            Al habilitar esta opción, permite pagos por Izipay (Pop-up con tarjetas de crédito/débito y billeteras)
+                                                        </small>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                            <div className="mb-2">
+                                                <div className="form-check">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="form-check-input"
+                                                        id="checkout-izipay-sandbox"
+                                                        checked={formData.checkout_izipay_sandbox_mode === "true" || formData.checkout_izipay_sandbox_mode === "1" || formData.checkout_izipay_sandbox_mode === true}
+                                                        onChange={(e) => setFormData({ ...formData, checkout_izipay_sandbox_mode: String(e.target.checked) })}
+                                                    />
+                                                    <label className="form-check-label form-label" htmlFor="checkout-izipay-sandbox">
+                                                        Modo Sandbox (Pruebas)
+                                                        <small className="text-muted d-block">
+                                                            Activar para entorno de pruebas. Desactivar en producción para procesar pagos reales.
+                                                        </small>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                            <div className="mb-2">
+                                                <div className="form-check">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="form-check-input"
+                                                        id="checkout-izipay-usd"
+                                                        checked={formData.checkout_izipay_supports_usd === "true" || formData.checkout_izipay_supports_usd === "1" || formData.checkout_izipay_supports_usd === true}
+                                                        onChange={(e) => setFormData({ ...formData, checkout_izipay_supports_usd: String(e.target.checked) })}
+                                                    />
+                                                    <label className="form-check-label form-label" htmlFor="checkout-izipay-usd">
+                                                        Permitir pagos en Dólares (USD)
+                                                        <small className="text-muted d-block">
+                                                            Habilitar si tu comercio Izipay está configurado para aceptar tanto Soles (PEN) como Dólares (USD).
+                                                        </small>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                            <div className="mb-2">
+                                                <label className="form-label">Título del formulario</label>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    value={formData.checkout_izipay_name}
+                                                    onChange={(e) => setFormData({ ...formData, checkout_izipay_name: e.target.value })}
+                                                    placeholder="Izipay - Tarjetas y Billeteras"
+                                                />
+                                            </div>
+                                            <div className="mb-3">
+                                                <label className="form-label fw-bold">1. Código del Comercio (Merchant Code)</label>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    value={formData.checkout_izipay_client_id}
+                                                    onChange={(e) => setFormData({ ...formData, checkout_izipay_client_id: e.target.value })}
+                                                    placeholder="Ej: 4001834"
+                                                />
+                                                <small className="text-muted">
+                                                    En tu panel de Izipay: Sección <strong>"Para invocar API Token Sesión" &gt; "Código del Comercio"</strong> (7 u 8 dígitos).
+                                                </small>
+                                            </div>
+                                            <div className="mb-3">
+                                                <label className="form-label fw-bold">2. Clave API Nuevo Botón de Pagos (API Key)</label>
+                                                <input
+                                                    type="password"
+                                                    className="form-control"
+                                                    value={formData.checkout_izipay_public_key}
+                                                    onChange={(e) => setFormData({ ...formData, checkout_izipay_public_key: e.target.value })}
+                                                    placeholder="Ej: VErethUtraQuxas57wuMuquprADrAHAb"
+                                                />
+                                                <small className="text-muted">
+                                                    En tu panel de Izipay: Sección <strong>"Para invocar API Token Sesión" &gt; "Clave API Nuevo Botón de Pagos"</strong> (32 caracteres alfanuméricos).
+                                                </small>
+                                            </div>
+                                            <div className="mb-3">
+                                                <label className="form-label fw-bold">3. Clave HASH (Para verificación de firma)</label>
+                                                <input
+                                                    type="password"
+                                                    className="form-control"
+                                                    value={formData.checkout_izipay_sha256_key}
+                                                    onChange={(e) => setFormData({ ...formData, checkout_izipay_sha256_key: e.target.value })}
+                                                    placeholder="Ej: Xom5Hlt9eSWoylYuBrenIbOsTljEdefR"
+                                                />
+                                                <small className="text-muted">
+                                                    En tu panel de Izipay: Sección <strong>"Para verificación de firma" &gt; "Clave HASH"</strong> (32 caracteres alfanuméricos).
+                                                </small>
+                                            </div>
+                                            <div className="mb-3">
+                                                <label className="form-label fw-bold">4. Clave Pública Izipay (RSA - Opcional)</label>
+                                                <textarea
+                                                    rows={3}
+                                                    className="form-control font-monospace"
+                                                    style={{ fontSize: "12px" }}
+                                                    value={formData.checkout_izipay_rsa_key}
+                                                    onChange={(e) => setFormData({ ...formData, checkout_izipay_rsa_key: e.target.value })}
+                                                    placeholder="-----BEGIN RSA PUBLIC KEY----- ... -----END RSA PUBLIC KEY-----"
+                                                />
+                                                <small className="text-muted">
+                                                    En tu panel de Izipay: Sección <strong>"Clave para uso de APIs" &gt; "Clave pública Izipay"</strong> (Bloque PEM).
+                                                </small>
+                                            </div>
+                                            <div className="mt-4 mb-2">
+                                                <h6 className="text-muted">Comisión del Método de Pago</h6>
+                                            </div>
+                                            <div className="mb-2">
+                                                <label className="form-label">Comisión (%)</label>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    className="form-control"
+                                                    placeholder="Ej: 3.5"
+                                                    value={formData.checkout_izipay_commission}
+                                                    onChange={(e) => setFormData({ ...formData, checkout_izipay_commission: e.target.value })}
+                                                />
+                                                <small className="text-muted">
+                                                    Dejar en 0 o vacío si no desea aplicar comisión al cliente
+                                                </small>
+                                            </div>
+                                            <div className="alert alert-info mt-3">
+                                                <h6 className="fw-bold">
+                                                    <i className="mdi mdi-information me-2"></i>
+                                                    Guía de configuración de Izipay (Nuevo Botón de Pagos)
+                                                </h6>
+                                                <ul className="mb-2">
+                                                    <li>
+                                                        <strong>1. Código del Comercio:</strong> Cópielo desde la sección <em>"Para invocar API Token Sesión" &gt; "Código del Comercio"</em> en su portal de Izipay.
+                                                    </li>
+                                                    <li>
+                                                        <strong>2. Clave API Nuevo Botón de Pagos:</strong> Cópiela desde <em>"Clave API Nuevo Botón de Pagos"</em> (cadena alfanumérica de 32 caracteres).
+                                                    </li>
+                                                    <li>
+                                                        <strong>3. Clave HASH:</strong> Cópiela desde <em>"Para verificación de firma" &gt; "Clave HASH"</em> (cadena de 32 caracteres).
+                                                    </li>
+                                                    <li>
+                                                        <strong>4. Clave Pública Izipay:</strong> Opcional. Bloque PEM que inicia con <code>-----BEGIN RSA PUBLIC KEY-----</code>.
+                                                    </li>
+                                                </ul>
+                                                <div className="mt-2 pt-2 border-top">
+                                                    <strong>Tarjetas de prueba en Sandbox (Izipay Digital):</strong>
+                                                    <div className="small mt-1">
+                                                        • <strong>Visa (Aprobado):</strong> <code>4970 1100 0000 1029</code> | Exp: <code>12/28</code> | CVV: <code>123</code><br />
+                                                        • <strong>Mastercard (Aprobado):</strong> <code>5100 0100 0000 0114</code> | Exp: <code>12/28</code> | CVV: <code>123</code><br />
+                                                        • <strong>Visa (Transferencia No):</strong> <code>4970 1000 0000 0055</code> | Exp: <code>12/28</code> | CVV: <code>123</code>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </ConditionalField>
+                                    <ConditionalField correlative="checkout_powerpay">
+                                        <div
+                                            className="tab-pane fade"
+                                            id="v-powerpay"
+                                            role="tabpanel"
+                                            aria-labelledby="v-powerpay-tab"
+                                        >
+                                            <div className="mb-2">
+                                                <div className="form-check">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="form-check-input"
+                                                        id="checkout-powerpay"
+                                                        checked={formData.checkout_powerpay === "true" || formData.checkout_powerpay === "1" || formData.checkout_powerpay === true}
+                                                        onChange={(e) => setFormData({ ...formData, checkout_powerpay: String(e.target.checked) })}
+                                                    />
+                                                    <label className="form-check-label form-label" htmlFor="checkout-powerpay">
+                                                        Habilitar pago con Powerpay (BBVA)
+                                                        <small className="text-muted d-block">
+                                                            Permite compras financiadas con tarjetas de crédito (3 cuotas sin intereses o 6 y 12 cuotas fijas).
+                                                        </small>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                            <div className="mb-2">
+                                                <div className="form-check">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="form-check-input"
+                                                        id="checkout-powerpay-sandbox"
+                                                        checked={formData.checkout_powerpay_sandbox_mode === "true" || formData.checkout_powerpay_sandbox_mode === "1" || formData.checkout_powerpay_sandbox_mode === true}
+                                                        onChange={(e) => setFormData({ ...formData, checkout_powerpay_sandbox_mode: String(e.target.checked) })}
+                                                    />
+                                                    <label className="form-check-label form-label" htmlFor="checkout-powerpay-sandbox">
+                                                        Modo Sandbox (Pruebas)
+                                                        <small className="text-muted d-block">
+                                                            Activar para entorno de pruebas de Powerpay. Desactivar en producción para procesar ventas reales.
+                                                        </small>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                            <div className="mb-2">
+                                                <label className="form-label">Título del método de pago</label>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    value={formData.checkout_powerpay_name}
+                                                    onChange={(e) => setFormData({ ...formData, checkout_powerpay_name: e.target.value })}
+                                                    placeholder="Powerpay (BBVA - Cuotas sin intereses)"
+                                                />
+                                            </div>
+                                            <div className="mb-3">
+                                                <label className="form-label fw-bold">1. Merchant ID</label>
+                                                <input
+                                                    type="text"
+                                                    className="form-control"
+                                                    value={formData.checkout_powerpay_merchant_id}
+                                                    onChange={(e) => setFormData({ ...formData, checkout_powerpay_merchant_id: e.target.value })}
+                                                    placeholder="Ej: f47ac10b-58cc-4372-a567-0e02b2c3d479"
+                                                />
+                                                <small className="text-muted">
+                                                    Identificador de comercio proporcionado por Powerpay.
+                                                </small>
+                                            </div>
+                                            <div className="mb-3">
+                                                <label className="form-label fw-bold">2. Secret Key</label>
+                                                <input
+                                                    type="password"
+                                                    className="form-control"
+                                                    value={formData.checkout_powerpay_secret_key}
+                                                    onChange={(e) => setFormData({ ...formData, checkout_powerpay_secret_key: e.target.value })}
+                                                    placeholder="Ej: sec_live_..."
+                                                />
+                                                <small className="text-muted">
+                                                    Clave secreta provista por Powerpay para autorizar solicitudes y validar la firma de los webhooks.
+                                                </small>
+                                            </div>
+                                            <div className="mt-4 mb-2">
+                                                <h6 className="text-muted">Comisión del Método de Pago</h6>
+                                            </div>
+                                            <div className="mb-2">
+                                                <label className="form-label">Comisión (%)</label>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    className="form-control"
+                                                    placeholder="Ej: 3.5"
+                                                    value={formData.checkout_powerpay_commission}
+                                                    onChange={(e) => setFormData({ ...formData, checkout_powerpay_commission: e.target.value })}
+                                                />
+                                                <small className="text-muted">
+                                                    Dejar en 0 o vacío si no desea aplicar recargo al cliente.
+                                                </small>
+                                            </div>
+                                            <div className="alert alert-info mt-3">
+                                                <h6 className="fw-bold">
+                                                    <i className="mdi mdi-information me-2"></i>
+                                                    Configuración de Webhook (URL de Notificación)
+                                                </h6>
+                                                <p className="mb-1 text-muted small">
+                                                    Proporcione la siguiente URL a su ejecutivo de Powerpay para recibir las confirmaciones automáticas de pago vía webhook:
+                                                </p>
+                                                <div className="p-2 bg-white border rounded font-monospace small text-primary select-all">
+                                                    {typeof window !== 'undefined' ? `${window.location.origin}/api/powerpay/webhook` : '/api/powerpay/webhook'}
+                                                </div>
                                             </div>
                                         </div>
                                     </ConditionalField>
@@ -6113,29 +6574,81 @@ const Generals = ({
                             role="tabpanel"
                         >
                             <ConditionalField correlative="igv_checkout">
-                                <div className="mb-2">
-                                    <label
-                                        htmlFor="igvCheckout"
-                                        className="form-label"
-                                    >
-                                        IGV
-                                        <small className="d-block text-muted">
-                                            Dejar en 0 si no se quiere mostrar
-                                        </small>
-                                    </label>
-                                    <input
-                                        type="number"
-                                        step={0.01}
-                                        className="form-control"
-                                        id="igvCheckout"
-                                        value={formData.igvCheckout}
-                                        onChange={(e) =>
-                                            setFormData({
-                                                ...formData,
-                                                igvCheckout: e.target.value,
-                                            })
-                                        }
-                                    />
+                                <div className="card border p-3 mb-3 bg-light">
+                                    <h5 className="font-semibold text-base mb-2">Configuración de Impuesto (IGV)</h5>
+                                    <div className="row g-3">
+                                        <div className="col-md-6">
+                                            <label
+                                                htmlFor="igvCheckout"
+                                                className="form-label fw-bold"
+                                            >
+                                                Porcentaje de IGV (%)
+                                                <small className="d-block text-muted fw-normal">
+                                                    Dejar en 0 si no se desea calcular ni mostrar IGV
+                                                </small>
+                                            </label>
+                                            <div className="input-group">
+                                                <input
+                                                    type="number"
+                                                    step={0.01}
+                                                    min={0}
+                                                    className="form-control"
+                                                    id="igvCheckout"
+                                                    placeholder="Ej. 18"
+                                                    value={formData.igvCheckout}
+                                                    onChange={(e) =>
+                                                        setFormData({
+                                                            ...formData,
+                                                            igvCheckout: e.target.value,
+                                                        })
+                                                    }
+                                                />
+                                                <span className="input-group-text">%</span>
+                                            </div>
+                                        </div>
+                                        <div className="col-md-6">
+                                            <label
+                                                htmlFor="igvType"
+                                                className="form-label fw-bold"
+                                            >
+                                                Modalidad de IGV en los Precios
+                                                <small className="d-block text-muted fw-normal">
+                                                    ¿Cómo se aplica el IGV en el checkout?
+                                                </small>
+                                            </label>
+                                            <select
+                                                className="form-select"
+                                                id="igvType"
+                                                value={formData.igvType || "included"}
+                                                onChange={(e) =>
+                                                    setFormData({
+                                                        ...formData,
+                                                        igvType: e.target.value,
+                                                    })
+                                                }
+                                            >
+                                                <option value="included">
+                                                    Los precios ya incluyen IGV (Desglosar del total)
+                                                </option>
+                                                <option value="added">
+                                                    Calcular y agregar IGV al total (Precios sin IGV)
+                                                </option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div className="mt-2 text-xs text-muted">
+                                        {formData.igvType === "added" ? (
+                                            <span>
+                                                <i className="mdi mdi-information-outline me-1"></i>
+                                                <strong>Precios sin IGV:</strong> El subtotal mostrará el costo neto de los productos y el {formData.igvCheckout || 18}% de IGV se sumará al total a pagar en el checkout.
+                                            </span>
+                                        ) : (
+                                            <span>
+                                                <i className="mdi mdi-information-outline me-1"></i>
+                                                <strong>Precios con IGV:</strong> El precio publicado ya incluye impuestos. En el checkout se desglosa el subtotal sin IGV y el monto de IGV ({formData.igvCheckout || 18}%), sin incrementar el total.
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
                             </ConditionalField>
                             <ConditionalField correlative="currency">
@@ -6169,60 +6682,52 @@ const Generals = ({
                                 </div>
                             </ConditionalField>
 
-                            {/* Campo de tipo de cambio - Solo visible cuando la moneda es USD */}
-                            {formData.currency === "usd" && (
-                                <div className="mb-2">
-                                    <label
-                                        htmlFor="exchange_rate_usd_pen"
-                                        className="form-label"
+                            {/* Campo de tipo de cambio */}
+                            <div className="mb-2">
+                                <label
+                                    htmlFor="exchange_rate_usd_pen"
+                                    className="form-label"
+                                >
+                                    <i className="mdi mdi-currency-usd me-1"></i>
+                                    Tipo de Cambio (1 USD = X PEN)
+                                    <small
+                                        className="d-block text-muted"
+                                        style={{ fontWeight: "lighter" }}
                                     >
-                                        <i className="mdi mdi-currency-usd me-1"></i>
-                                        Tipo de Cambio (USD → PEN)
-                                        <small
-                                            className="d-block text-muted"
-                                            style={{ fontWeight: "lighter" }}
-                                        >
-                                            <strong>⚠️ Importante:</strong>{" "}
-                                            Culqi solo procesa pagos en Soles
-                                            (PEN). Este tipo de cambio se usará
-                                            para convertir el monto de dólares a
-                                            soles al procesar pagos con tarjeta.
-                                        </small>
-                                    </label>
-                                    <div className="input-group">
-                                        <span className="input-group-text">
-                                            1 USD =
-                                        </span>
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            min="0.01"
-                                            className="form-control"
-                                            id="exchange_rate_usd_pen"
-                                            value={
-                                                formData.exchange_rate_usd_pen
-                                            }
-                                            onChange={(e) =>
-                                                setFormData({
-                                                    ...formData,
-                                                    exchange_rate_usd_pen:
-                                                        e.target.value,
-                                                })
-                                            }
-                                            placeholder="3.75"
-                                        />
-                                        <span className="input-group-text">
-                                            PEN
-                                        </span>
-                                    </div>
-                                    <small className="text-info">
-                                        <i className="mdi mdi-information-outline me-1"></i>
-                                        Ejemplo: Si un producto cuesta $100 USD
-                                        y el tipo de cambio es 3.75, Culqi
-                                        cobrará S/ 375.00 PEN.
+                                        Este tipo de cambio se utiliza para convertir precios entre Soles y Dólares en la tienda cuando un producto no tiene precio específico en dólares, así como para costos de envío y reglas de descuento.
                                     </small>
+                                </label>
+                                <div className="input-group">
+                                    <span className="input-group-text">
+                                        1 USD =
+                                    </span>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0.01"
+                                        className="form-control"
+                                        id="exchange_rate_usd_pen"
+                                        value={
+                                            formData.exchange_rate_usd_pen
+                                        }
+                                        onChange={(e) =>
+                                            setFormData({
+                                                ...formData,
+                                                exchange_rate_usd_pen:
+                                                    e.target.value,
+                                            })
+                                        }
+                                        placeholder="3.75"
+                                    />
+                                    <span className="input-group-text">
+                                        PEN
+                                    </span>
                                 </div>
-                            )}
+                                <small className="text-info">
+                                    <i className="mdi mdi-information-outline me-1"></i>
+                                    Ejemplo: Si un producto cuesta S/ 375.00 PEN y el tipo de cambio es 3.75, al cambiar a USD costará $ 100.00 USD.
+                                </small>
+                            </div>
 
                             <ConditionalField correlative="shipping_free">
                                 <div className="mb-2">
@@ -9143,6 +9648,20 @@ const Generals = ({
                                             checkout_openpay_private_key: "OpenPay - Clave Privada",
                                             checkout_openpay_commission: "OpenPay - Comisión",
                                             checkout_openpay_sandbox_mode: "OpenPay - Modo Sandbox",
+                                            checkout_izipay: "Izipay",
+                                            checkout_izipay_name: "Izipay - Título",
+                                            checkout_izipay_client_id: "Izipay - Código de Comercio / Client ID",
+                                            checkout_izipay_public_key: "Izipay - Clave Pública",
+                                            checkout_izipay_sha256_key: "Izipay - Clave Privada / HMAC-SHA256",
+                                            checkout_izipay_sandbox_mode: "Izipay - Modo Sandbox",
+                                            checkout_izipay_supports_usd: "Izipay - Soporte USD",
+                                            checkout_izipay_commission: "Izipay - Comisión",
+                                            checkout_powerpay: "Powerpay (BBVA)",
+                                            checkout_powerpay_name: "Powerpay - Título",
+                                            checkout_powerpay_merchant_id: "Powerpay - Merchant ID",
+                                            checkout_powerpay_secret_key: "Powerpay - Secret Key",
+                                            checkout_powerpay_sandbox_mode: "Powerpay - Modo Sandbox",
+                                            checkout_powerpay_commission: "Powerpay - Comisión (%)",
                                             checkout_dwallet: "Billeteras Digitales (Yape / Plin)",
                                             checkout_dwallet_qr: "Billeteras Digitales - QR",
                                             checkout_dwallet_name: "Billeteras Digitales - Título",

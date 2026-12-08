@@ -1,5 +1,5 @@
 import { Trash2, Calendar, Users, Moon, MapPin, Wifi, Coffee, X } from "lucide-react";
-import { CurrencySymbol } from "../../../../Utils/Number2Currency";
+import Number2Currency, { CurrencySymbol } from "../../../../Utils/Number2Currency";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 
@@ -133,13 +133,13 @@ const CardItemRooms = ({ setCart, ...room }) => {
                         <div className="flex items-baseline gap-2">
                             <span className="text-sm text-gray-600">Precio por noche:</span>
                             <span className="text-lg font-semibold text-gray-900">
-                                {CurrencySymbol()} {pricePerNight.toFixed(2)}
+                                {CurrencySymbol()} {Number2Currency(pricePerNight)}
                             </span>
                         </div>
                         <div className="text-right">
                             <div className="text-xs text-gray-500 mb-1">Total a pagar</div>
                             <div className="text-2xl font-bold text-primary">
-                                {CurrencySymbol()} {totalPrice.toFixed(2)}
+                                {CurrencySymbol()} {Number2Currency(totalPrice)}
                             </div>
                         </div>
                     </div>

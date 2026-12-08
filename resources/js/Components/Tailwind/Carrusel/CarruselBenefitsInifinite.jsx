@@ -102,7 +102,7 @@ const CarruselBenefitsInifinite = ({ items = [], data }) => {
           <BenefitIcon benefit={benefit} />
         </span>
         <span
-          className="inline-flex items-center -mb-1 font-['Epilogue',sans-serif] font-medium text-white text-sm sm:text-sm md:text-[15px] lg:text-base tracking-[0.01em] whitespace-nowrap select-none drop-shadow-sm"
+          className="inline-flex items-center -mb-1 font-['Epilogue',sans-serif] font-medium text-white text-sm sm:text-sm md:text-[15px] lg:text-base xl:text-lg tracking-[0.01em] whitespace-nowrap select-none drop-shadow-sm"
           style={{ fontFamily: "'Epilogue', sans-serif", fontWeight: 500 }}
         >
           {benefit.name}

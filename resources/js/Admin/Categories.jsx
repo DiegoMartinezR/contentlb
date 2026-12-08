@@ -17,6 +17,7 @@ import Fillable from "../Utils/Fillable";
 import BooleanLimit from "../Utils/BooleanLimit";
 import InputFormGroup from "../Components/Adminto/form/InputFormGroup";
 import SetSelectValue from "../Utils/SetSelectValue";
+import ModalCategoryAttributes from "./Components/ModalCategoryAttributes";
 const categoriesRest = new CategoriesRest();
 
 /**
@@ -148,6 +149,8 @@ const FocusPointPicker = ({ imageUrl, focusX, focusY, onChange }) => {
 const Categories = () => {
     const gridRef = useRef();
     const modalRef = useRef();
+    const categoryAttributesModalRef = useRef();
+    const [selectedCategoryForAttrs, setSelectedCategoryForAttrs] = useState(null);
     const modelKey = "categories";
 
     // Form elements ref
@@ -162,6 +165,8 @@ const Categories = () => {
     const isPerceptionTaxableRef = useRef();
     const perceptionPercentageRef = useRef();
     const hideTitleRef = useRef();
+    const isMegamenuRef = useRef();
+    const isMegamenuOfertasRef = useRef();
     const textPositionRef = useRef();
     const featuredItemRef = useRef();
 
@@ -297,6 +302,40 @@ const Categories = () => {
             });
         }
 
+        if (isMegamenuRef.current) {
+            isMegamenuRef.current.checked = data ? (data.is_megamenu == 1 || data.is_megamenu === true) : true;
+            $(isMegamenuRef.current).next(".switchery").remove();
+            new Switchery(isMegamenuRef.current, {
+                size: "small",
+                color: "#64b0f2",
+            });
+        }
+
+        if (isMegamenuOfertasRef.current) {
+            isMegamenuOfertasRef.current.checked = data ? (data.is_megamenu_ofertas == 1 || data.is_megamenu_ofertas === true) : false;
+            $(isMegamenuOfertasRef.current).next(".switchery").remove();
+            new Switchery(isMegamenuOfertasRef.current, {
+                size: "small",
+                color: "#f05050",
+            });
+        }
+
+        // Exclusividad mutua en modal: al activar uno se desactiva el otro
+        $(isMegamenuRef.current).off("change.exclusive").on("change.exclusive", function () {
+            if (this.checked && isMegamenuOfertasRef.current?.checked) {
+                isMegamenuOfertasRef.current.checked = false;
+                $(isMegamenuOfertasRef.current).next(".switchery").remove();
+                new Switchery(isMegamenuOfertasRef.current, { size: "small", color: "#f05050" });
+            }
+        });
+        $(isMegamenuOfertasRef.current).off("change.exclusive").on("change.exclusive", function () {
+            if (this.checked && isMegamenuRef.current?.checked) {
+                isMegamenuRef.current.checked = false;
+                $(isMegamenuRef.current).next(".switchery").remove();
+                new Switchery(isMegamenuRef.current, { size: "small", color: "#64b0f2" });
+            }
+        });
+
         if (textPositionRef.current) {
             textPositionRef.current.value = data?.text_position ?? "bottom";
         }
@@ -340,6 +379,8 @@ const Categories = () => {
             perception_percentage:
                 perceptionPercentageRef.current?.value || 2.0,
             hide_title: hideTitleRef.current?.checked ? 1 : 0,
+            is_megamenu: isMegamenuRef.current?.checked ? 1 : 0,
+            is_megamenu_ofertas: isMegamenuOfertasRef.current?.checked ? 1 : 0,
             text_position: textPositionRef.current?.value || "bottom",
             featured_item_id: selectedProductId || "",
             focus_point_x: focusX,
@@ -492,6 +533,11 @@ const Categories = () => {
         $(gridRef.current).dxDataGrid("instance").refresh();
     };
 
+    const onCategoryAttributesOpen = (data) => {
+        setSelectedCategoryForAttrs(data);
+        $(categoryAttributesModalRef.current).modal("show");
+    };
+
     // Función para manejar el reordering remoto
     const onReorder = async (e) => {
         // e.toIndex es la nueva posición donde se quiere insertar el elemento
@@ -537,6 +583,22 @@ const Categories = () => {
                             text: "Nuevo registro",
                             hint: "Nuevo registro",
                             onClick: () => onModalOpen(),
+                        },
+                    });
+                    container.unshift({
+                        widget: "dxButton",
+                        location: "after",
+                        options: {
+                            icon: "fa fa-sliders-h",
+                            text: "Filtros Tienda General",
+                            hint: "Configurar rangos y filtros para la vista general de la tienda",
+                            stylingMode: "outlined",
+                            type: "default",
+                            onClick: () =>
+                                onCategoryAttributesOpen({
+                                    id: "global",
+                                    name: "Tienda / Catálogo General",
+                                }),
                         },
                     });
                 }}
@@ -686,6 +748,50 @@ const Categories = () => {
                             );
                         },
                     },
+                    {
+                        dataField: "is_megamenu",
+                        caption: "Megamenú Tienda",
+                        dataType: "boolean",
+                        width: 130,
+                        cellTemplate: (container, { data }) => {
+                            $(container).empty();
+                            ReactAppend(
+                                container,
+                                <SwitchFormGroup
+                                    checked={data.is_megamenu == 1 || data.is_megamenu === true}
+                                    onChange={() =>
+                                        onBooleanChange({
+                                            id: data.id,
+                                            field: "is_megamenu",
+                                            value: !(data.is_megamenu == 1 || data.is_megamenu === true),
+                                        })
+                                    }
+                                />,
+                            );
+                        },
+                    },
+                    {
+                        dataField: "is_megamenu_ofertas",
+                        caption: "Megamenú Ofertas",
+                        dataType: "boolean",
+                        width: 130,
+                        cellTemplate: (container, { data }) => {
+                            $(container).empty();
+                            ReactAppend(
+                                container,
+                                <SwitchFormGroup
+                                    checked={data.is_megamenu_ofertas == 1 || data.is_megamenu_ofertas === true}
+                                    onChange={() =>
+                                        onBooleanChange({
+                                            id: data.id,
+                                            field: "is_megamenu_ofertas",
+                                            value: !(data.is_megamenu_ofertas == 1 || data.is_megamenu_ofertas === true),
+                                        })
+                                    }
+                                />,
+                            );
+                        },
+                    },
                     (Fillable.has("categories", "is_perception_taxable") ||
                         Fillable.has("categories", "perception_percentage")) && {
                         dataField: "is_perception_taxable",
@@ -722,7 +828,15 @@ const Categories = () => {
                             );
                             container.append(
                                 DxButton({
-                                    className: "btn btn-xs btn-soft-danger",
+                                    className: "btn btn-xs btn-soft-info ms-1",
+                                    title: "Atributos y Rangos de Filtro",
+                                    icon: "fa fa-sliders-h",
+                                    onClick: () => onCategoryAttributesOpen(data),
+                                }),
+                            );
+                            container.append(
+                                DxButton({
+                                    className: "btn btn-xs btn-soft-danger ms-1",
                                     title: "Eliminar",
                                     icon: "fa fa-trash",
                                     onClick: () => onDeleteClicked(data),
@@ -942,6 +1056,52 @@ const Categories = () => {
                                                         <i className="fas fa-info-circle me-1"></i>
                                                         Si se activa, se aplicará el porcentaje configurado cuando el subtotal de productos sujetos a percepción supere los S/ 100.
                                                     </small>
+                                                </div>
+
+                                                {/* Configuración de Megamenú Tienda */}
+                                                <div className="col-12 mt-3 pt-3 border-top">
+                                                    <div className="card border border-light shadow-none bg-light-subtle rounded-3 p-3">
+                                                        <div className="d-flex align-items-center justify-content-between">
+                                                            <div>
+                                                                <h6 className="mb-1 text-primary">
+                                                                    <i className="fas fa-bars me-2"></i>
+                                                                    Mostrar en Megamenú de Tienda
+                                                                </h6>
+                                                                <p className="text-muted small mb-0">
+                                                                    Determina si esta categoría aparece en el menú desplegable (Megamenú) de la tienda en el Header.
+                                                                </p>
+                                                            </div>
+                                                            <div className="ms-3">
+                                                                <SwitchFormGroup
+                                                                    eRef={isMegamenuRef}
+                                                                    label=""
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Configuración de Megamenú Ofertas */}
+                                                <div className="col-12 mt-2">
+                                                    <div className="card border border-light shadow-none bg-light-subtle rounded-3 p-3">
+                                                        <div className="d-flex align-items-center justify-content-between">
+                                                            <div>
+                                                                <h6 className="mb-1 text-danger">
+                                                                    <i className="fas fa-tag me-2"></i>
+                                                                    Mostrar en Megamenú de Ofertas
+                                                                </h6>
+                                                                <p className="text-muted small mb-0">
+                                                                    Determina si esta categoría aparece en el menú desplegable (Megamenú) de Ofertas en el Header (exclusivo con Tienda).
+                                                                </p>
+                                                            </div>
+                                                            <div className="ms-3">
+                                                                <SwitchFormGroup
+                                                                    eRef={isMegamenuOfertasRef}
+                                                                    label=""
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </div>
                                                 </div>
 
                                                 {/* Configuración específica para Mosaico LarBis */}
@@ -1210,6 +1370,10 @@ const Categories = () => {
                     </div>
                 </div>
             </Modal>
+            <ModalCategoryAttributes
+                modalRef={categoryAttributesModalRef}
+                category={selectedCategoryForAttrs}
+            />
         </>
     );
 };

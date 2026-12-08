@@ -124,7 +124,6 @@ class DiscountRule extends Model
         $types = [
             'quantity_discount' => 'Descuento por Cantidad',
             'tiered_discount' => 'Descuento Escalonado',
-            'category_discount' => 'Descuento por Categoría',
             'cart_discount' => 'Descuento por Carrito',
             'buy_x_get_y' => 'Compra X Lleva Y',
             'bundle_discount' => 'Descuento por Paquete'
@@ -153,8 +152,21 @@ class DiscountRule extends Model
                 break;
 
             case 'buy_x_get_y':
-                if (isset($conditions['buy_quantity']) && isset($actions['get_quantity'])) {
-                    $description = "Compra {$conditions['buy_quantity']} y lleva {$actions['get_quantity']}";
+                $buyReq = ($conditions['buy_requirement_type'] ?? 'quantity') === 'amount'
+                    ? "Compras desde S/ " . number_format((float) ($conditions['buy_amount'] ?? 0), 2)
+                    : "Compra " . ($conditions['buy_quantity'] ?? 1);
+                $getQty = $actions['get_quantity'] ?? $conditions['get_quantity'] ?? 1;
+                $valType = $actions['discount_value_type'] ?? 'free';
+                if ($valType === 'free' || ((float) ($actions['discount_value'] ?? 0) === 100.0 && ($actions['discount_type'] ?? '') === 'percentage')) {
+                    $desc = "lleva {$getQty} gratis";
+                } elseif ($valType === 'percentage' || ($actions['discount_type'] ?? '') === 'percentage') {
+                    $desc = "lleva {$getQty} con {$actions['discount_value']}% desc.";
+                } else {
+                    $desc = "lleva {$getQty} con S/ " . number_format((float) ($actions['discount_value'] ?? 0), 2) . " desc. c/u";
+                }
+                $description = "{$buyReq} y {$desc}";
+                if (!empty($actions['max_applications_per_order'])) {
+                    $description .= " (máx. {$actions['max_applications_per_order']} por pedido)";
                 }
                 break;
 
@@ -165,6 +177,26 @@ class DiscountRule extends Model
                         $type = $actions['discount_type'] === 'percentage' ? '%' : ' soles';
                         $description .= " = {$actions['discount_value']}{$type} de descuento";
                     }
+                    if (($conditions['apply_on_discounted'] ?? 'include') === 'exclude') {
+                        $description .= " (solo productos sin descuento previo)";
+                    }
+                }
+                break;
+
+            case 'tiered_discount':
+                $tiers = $conditions['tiers'] ?? [];
+                $tierDiscounts = $actions['tier_discounts'] ?? $actions['tiers'] ?? [];
+                $priceBaseNote = ($conditions['apply_on_price'] ?? 'regular_price') === 'discounted_price' ? ' (precio oferta)' : '';
+                if (!empty($tiers)) {
+                    $parts = [];
+                    foreach ($tiers as $idx => $tier) {
+                        $min = $tier['min_quantity'] ?? 1;
+                        $max = isset($tier['max_quantity']) && $tier['max_quantity'] !== null ? " a {$tier['max_quantity']}" : '+';
+                        $disc = $tierDiscounts[$idx]['discount_value'] ?? $tier['discount_value'] ?? 0;
+                        $type = ($tierDiscounts[$idx]['discount_type'] ?? $tier['discount_type'] ?? 'percentage') === 'percentage' ? '%' : ' soles';
+                        $parts[] = "{$min}{$max} prod: {$disc}{$type}";
+                    }
+                    $description = "Escalonado por producto" . $priceBaseNote . " (" . implode(' | ', $parts) . ")";
                 }
                 break;
         }

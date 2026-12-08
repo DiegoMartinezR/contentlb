@@ -34,7 +34,7 @@ class Banner extends System
         'type',
         'multi_description',
         'footer_text',
-        'image_right'
+        'image_right',
     ];
 
     /**

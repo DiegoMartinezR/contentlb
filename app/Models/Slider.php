@@ -45,10 +45,12 @@ class Slider extends Model
         'duration',
         'is_seo',
         'seo_h1',
+        'tag_id',
+        'start_date',
+        'end_date',
     ];
 
     protected $casts = [
-
         'visible' => 'boolean',
         'status' => 'boolean',
         'show_overlay' => 'boolean',
@@ -56,5 +58,12 @@ class Slider extends Model
         'button_new_tab' => 'boolean',
         'secondary_button_new_tab' => 'boolean',
         'is_seo' => 'boolean',
+        'start_date' => 'datetime',
+        'end_date' => 'datetime',
     ];
+
+    public function tag()
+    {
+        return $this->belongsTo(Tag::class, 'tag_id');
+    }
 }

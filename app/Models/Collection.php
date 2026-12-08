@@ -23,6 +23,15 @@ class Collection extends Model
         'visible',
         'hide_title',
         'hide_button',
+        'button_text',
+        'button_link',
+        'show_overlay',
+        'overlay_color',
+        'overlay_opacity',
+        'text_color',
+        'title_font_size',
+        'content_align',
+        'vertical_align',
         'status',
     ];
 
@@ -31,6 +40,9 @@ class Collection extends Model
         'visible' => 'boolean',
         'hide_title' => 'boolean',
         'hide_button' => 'boolean',
+        'show_overlay' => 'boolean',
+        'overlay_opacity' => 'integer',
+        'title_font_size' => 'integer',
         'status' => 'boolean',
     ];
 }

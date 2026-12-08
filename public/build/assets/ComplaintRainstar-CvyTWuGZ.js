@@ -1,0 +1,1 @@
+import"./vendor-react-KJ4QV0zo.js";import"./ComplaintStech-Cc53FfFD.js";import"./AdModalTwenty-CoZpJysa.js";import"./CardProductKatya-CFWwJYyd.js";import"./Footer-BSSjMOkb.js";import"./index-B0W_wSPZ.js";import"./vendor-icons-Bx-GwNlA.js";import"./index-Bx5UHif0.js";import"./vendor-swiper-Sc3ECs8y.js";

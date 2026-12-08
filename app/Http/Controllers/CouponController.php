@@ -14,31 +14,22 @@ class CouponController extends BasicController
 {
     public $model = Coupon::class;
 
-    static function verify($couponStr, $amount, $email)
+    static function verify($couponStr, $amount, $email, $appliedRuleIds = [])
     {
-        $coupon = $couponStr;
-        $coupon = Coupon::select()
-            ->where('name', $coupon)
-            ->where(function ($query) {
-                $query->whereNull('date_begin')
-                    ->orWhere('date_begin', '<=', now());
-            })
-            ->where(function ($query) {
-                $query->whereNull('date_end')
-                    ->orWhere('date_end', '>=', now());
-            })
-            ->where('sale_amount', '<=', $amount)
-            ->where(function ($query) {
-                $query->whereNull('stock')
-                    ->orWhere('stock', '>', 0);
-            })
-            ->where('status', true)
+        $coupon = Coupon::where('code', $couponStr)
+            ->orWhere('name', $couponStr)
             ->first();
+
         if (!$coupon) return [false, 'Cupón inválido. Intente con uno distinto'];
 
-        if ($coupon->one_time_use) {
+        $validation = $coupon->canBeUsedBy(null, $amount, [], [], $appliedRuleIds);
+        if (!$validation['valid']) {
+            return [false, $validation['message']];
+        }
+
+        if ($coupon->one_time_use || $coupon->first_purchase_only) {
             $sale = Sale::where('email', $email)->first();
-            if ($sale) return [false, 'Este cupón no puede ser usado mas de una vez'];
+            if ($sale) return [false, 'Este cupón solo puede ser usado en la primera compra'];
         }
 
         return [true, $coupon];

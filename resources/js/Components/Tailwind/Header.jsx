@@ -49,6 +49,7 @@ const Header = ({
     data,
     which,
     items,
+    categorias,
     generals = [],
     cart,
     setCart,
@@ -60,6 +61,7 @@ const Header = ({
     isUser,
     headerPosts,
     contacts,
+    campaignTags = [],
 }) => {
     const getHeader = () => {
         switch (which) {
@@ -119,6 +121,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderIbergruas":
@@ -135,6 +138,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderSearchKatya":
@@ -151,6 +155,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderPidelo":
@@ -167,6 +172,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderSearchDental":
@@ -183,6 +189,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderSearchPaani":
@@ -199,6 +206,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderMakita":
@@ -215,6 +223,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderBananaLab":
@@ -231,6 +240,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderSearchMenu":
@@ -295,6 +305,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderHuaillys":
@@ -319,6 +330,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderLaPetaca":
@@ -371,6 +383,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderMiBalon":
@@ -387,6 +400,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderFimesac":
@@ -420,6 +434,7 @@ const Header = ({
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             case "HeaderRhino":
@@ -436,11 +451,13 @@ const Header = ({
                     <HeaderLarBis
                         data={data}
                         items={items}
+                        categorias={categorias}
                         cart={cart}
                         setCart={setCart}
                         pages={pages}
                         isUser={isUser}
                         generals={generals}
+                        campaignTags={campaignTags}
                     />
                 );
             default:

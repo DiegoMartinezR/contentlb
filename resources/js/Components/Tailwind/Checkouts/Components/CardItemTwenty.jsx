@@ -1,5 +1,5 @@
 import { Minus, Plus, Trash2 } from "lucide-react";
-import { CurrencySymbol } from "../../../../Utils/Number2Currency";
+import Number2Currency, { CurrencySymbol } from "../../../../Utils/Number2Currency";
 
 const CardItemTwenty = ({ setCart, ...item }) => {
     const onDeleteClicked = () => {
@@ -38,10 +38,10 @@ const CardItemTwenty = ({ setCart, ...item }) => {
         );
     };
 
-    const lineTotal = Number(item.final_price * item.quantity).toFixed(2);
-    const unitPrice = Number(item.final_price).toFixed(2);
-    const originalPrice = Number(item.price).toFixed(2);
-    const hasDiscount = parseFloat(originalPrice) > parseFloat(unitPrice);
+    const lineTotal = Number2Currency(item.final_price * item.quantity);
+    const unitPrice = Number2Currency(item.final_price);
+    const originalPrice = Number2Currency(item.price);
+    const hasDiscount = (Number(item.price) || 0) > (Number(item.final_price) || 0);
 
     return (
         <>

@@ -544,7 +544,7 @@ const SliderLarBis = ({ items = [], data = {}, generals = [] }) => {
                                     const align = getAlignmentClasses(hAlign, vAlign);
 
                                     return (
-                                        <div className={`relative z-20 max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-[5%] w-full h-full flex flex-col ${align.vContainer} ${align.hContainer}`}>
+                                        <div className={`relative z-20 max-w-[1800px] mx-auto px-[5%] w-full h-full flex flex-col ${align.vContainer} ${align.hContainer}`}>
                                             <AnimatePresence mode="wait">
                                                 {currentIndex === index && (
                                                     <div

@@ -1,15 +1,34 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import ReactModal from "react-modal";
 import CartItemRowMiBalon from "./CartItemRowMiBalon";
 import Number2Currency, {
     CurrencySymbol,
 } from "../../../Utils/Number2Currency";
+import { getActiveCurrency, resolveItemPrices } from "../../../Utils/PriceHelper";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShoppingBag, X, ArrowRight, ShoppingCart } from "lucide-react";
+import DiscountRulesRest from "../../../Actions/DiscountRulesRest";
 
 ReactModal.setAppElement("#app");
 
 const CartModalMiBalon = ({ data, cart, setCart, modalOpen, setModalOpen }) => {
+    const [discountInfo, setDiscountInfo] = useState({
+        applied_discounts: [],
+        total_discount: 0,
+        items_map: {}
+    });
+
+    const [activeCurrency, setActiveCurrency] = useState(() => getActiveCurrency());
+    useEffect(() => {
+        const handleCurrencyChange = (e) => {
+            if (e?.detail?.currency) {
+                setActiveCurrency(e.detail.currency);
+            }
+        };
+        window.addEventListener('currency-changed', handleCurrencyChange);
+        return () => window.removeEventListener('currency-changed', handleCurrencyChange);
+    }, []);
+
     useEffect(() => {
         if (modalOpen) {
             document.body.classList.add("overflow-hidden");
@@ -20,10 +39,63 @@ const CartModalMiBalon = ({ data, cart, setCart, modalOpen, setModalOpen }) => {
         }
     }, [modalOpen]);
 
-    const totalPrice = cart.reduce(
-        (acc, item) => acc + item.final_price * item.quantity,
+    const regularSubTotal = cart.reduce(
+        (acc, item) => {
+            const prices = resolveItemPrices(item, activeCurrency);
+            return acc + (prices.price * (item.quantity || 1));
+        },
         0,
     );
+    const offerSubTotal = cart.reduce(
+        (acc, item) => {
+            const prices = resolveItemPrices(item, activeCurrency);
+            return acc + ((prices.finalPrice ?? prices.final_price ?? prices.price) * (item.quantity || 1));
+        },
+        0,
+    );
+
+    // Evaluar reglas de descuento automáticamente al cambiar el carrito
+    useEffect(() => {
+        if (!cart || cart.length === 0) {
+            setDiscountInfo({ applied_discounts: [], total_discount: 0, original_total: 0, final_total: 0, items_map: {} });
+            return;
+        }
+
+        let isMounted = true;
+        DiscountRulesRest.applyToCart(cart, regularSubTotal, null, activeCurrency)
+            .then((res) => {
+                if (isMounted && res.success && res.data) {
+                    const map = {};
+                    (res.data.cart_items || []).forEach((ci) => {
+                        const id = String(ci.item_id || ci.id);
+                        map[id] = ci;
+                    });
+                    setDiscountInfo({
+                        applied_discounts: res.data.applied_discounts || [],
+                        total_discount: res.data.total_discount || 0,
+                        original_total: res.data.original_total ?? regularSubTotal,
+                        final_total: res.data.final_total ?? Math.max(0, regularSubTotal - (res.data.total_discount || 0)),
+                        items_map: map,
+                    });
+                } else if (isMounted) {
+                    setDiscountInfo({ applied_discounts: [], total_discount: 0, original_total: 0, final_total: 0, items_map: {} });
+                }
+            })
+            .catch((err) => {
+                console.error("Error aplicando descuentos en carrito modal:", err);
+                if (isMounted) {
+                    setDiscountInfo({ applied_discounts: [], total_discount: 0, original_total: 0, final_total: 0, items_map: {} });
+                }
+            });
+
+        return () => {
+            isMounted = false;
+        };
+    }, [cart, regularSubTotal, activeCurrency]);
+
+    const finalEstimatedTotal = discountInfo.total_discount > 0
+        ? (discountInfo.final_total ?? Math.max(0, regularSubTotal - discountInfo.total_discount))
+        : offerSubTotal;
     const isEmpty = cart.length === 0;
 
     return (
@@ -83,14 +155,19 @@ const CartModalMiBalon = ({ data, cart, setCart, modalOpen, setModalOpen }) => {
                             </motion.div>
                         ) : (
                             <div className="space-y-4">
-                                {cart.map((item, index) => (
-                                    <CartItemRowMiBalon
-                                        key={item.id}
-                                        {...item}
-                                        setCart={setCart}
-                                        index={index}
-                                    />
-                                ))}
+                                {cart.map((item, index) => {
+                                    const itemKey = String(item.item_id || item.id);
+                                    return (
+                                        <CartItemRowMiBalon
+                                            key={item.id}
+                                            {...item}
+                                            activeCurrency={activeCurrency}
+                                            discountData={discountInfo.items_map[itemKey]}
+                                            setCart={setCart}
+                                            index={index}
+                                        />
+                                    );
+                                })}
                             </div>
                         )}
                     </AnimatePresence>
@@ -98,13 +175,31 @@ const CartModalMiBalon = ({ data, cart, setCart, modalOpen, setModalOpen }) => {
 
                 {/* Footer - Curved Top */}
                 <div className="bg-white p-6 md:rounded-tl-3xl shadow-[0_-10px_40px_-15px_rgba(0,0,0,0.1)] relative z-10">
+                    {discountInfo.total_discount > 0 && (
+                        <div className="space-y-1 mb-4 pb-3 border-b border-gray-100 text-sm">
+                            <div className="flex justify-between text-gray-500 text-xs">
+                                <span>Subtotal regular:</span>
+                                <span>{CurrencySymbol(activeCurrency)} {Number2Currency(discountInfo.original_total || regularSubTotal)}</span>
+                            </div>
+                            <div className="flex justify-between text-emerald-600 font-bold text-xs">
+                                <span>Descuento aplicado:</span>
+                                <span>- {CurrencySymbol(activeCurrency)} {Number2Currency(discountInfo.total_discount)}</span>
+                            </div>
+                            {discountInfo.applied_discounts.map((disc, idx) => (
+                                <div key={idx} className="text-[11px] text-gray-400 italic text-right">
+                                    {disc.description || disc.rule_name}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
                     <div className="flex justify-between items-end mb-6">
                         <span className="text-sm font-bold text-gray-400 mb-1">
                             Total Estimado:
                         </span>
                         <div className="text-right">
                             <span className="text-3xl font-bold text-neutral-dark tracking-tighter">
-                                {CurrencySymbol()} {Number2Currency(totalPrice)}
+                                {CurrencySymbol(activeCurrency)} {Number2Currency(finalEstimatedTotal)}
                             </span>
                         </div>
                     </div>

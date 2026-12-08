@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import AsyncSelect from "react-select/async";
 import Number2Currency, { CurrencySymbol } from "../../../../Utils/Number2Currency";
+import { getActiveCurrency, getExchangeRate, resolveItemPrices, convertPenToActiveCurrency } from "../../../../Utils/PriceHelper";
 import DeliveryPricesRest from "../../../../Actions/DeliveryPricesRest";
 import CouponsRest from "../../../../Actions/CouponsRest";
 import { processCulqiPayment } from "../../../../Actions/culqiPayment";
+import { processIzipayPayment } from "../../../../Actions/izipayPayment";
+import { processPowerpayPayment } from "../../../../Actions/powerpayPayment";
 import ButtonPrimary from "./ButtonPrimary";
 import ButtonSecondary from "./ButtonSecondary";
 import InputForm from "./InputForm";
@@ -11,7 +14,7 @@ import SelectForm from "./SelectForm";
 import OptionCard from "./OptionCard";
 import FreeItemsDisplay from "./FreeItemsDisplay";
 import StorePickupSelector from "./StorePickupSelector";
-import { Globe, InfoIcon, UserRoundX, XCircle, XOctagonIcon } from "lucide-react";
+import { CheckCircle2, CreditCard, Globe, InfoIcon, ShieldCheck, UserRoundX, XCircle, XOctagonIcon } from "lucide-react";
 import { Notify } from "sode-extend-react";
 import { debounce } from "lodash";
 import { toast } from "sonner";
@@ -167,8 +170,102 @@ export default function ShippingStep({
 
     const [loading, setLoading] = useState(false);
     const [paymentLoading, setPaymentLoading] = useState(false);
+
+    // Multimoneda (PEN / USD)
+    const [activeCurrency, setActiveCurrency] = useState(() => getActiveCurrency());
+    useEffect(() => {
+        const handleCurrencyChange = (e) => {
+            if (e?.detail?.currency) {
+                setActiveCurrency(e.detail.currency);
+            }
+        };
+        window.addEventListener('currency-changed', handleCurrencyChange);
+        return () => window.removeEventListener('currency-changed', handleCurrencyChange);
+    }, []);
+    const isUsd = activeCurrency === 'usd';
+    
+    // Detección robusta de pasarelas de pago disponibles desde props (generals) y Global/window
+    const izipayGenEnabled = generals?.find(x => x.correlative === 'checkout_izipay')?.description;
+    const izipayGenKey = generals?.find(x => x.correlative === 'checkout_izipay_public_key')?.description;
+    const izipaySupportsUsd = generals?.find(x => x.correlative === 'checkout_izipay_supports_usd')?.description;
+    const isIzipayAvailable = Boolean(
+        (((izipayGenEnabled && ['true', '1', true, 1].includes(izipayGenEnabled)) && (izipayGenKey || Global.IZIPAY_PUBLIC_KEY)) ||
+        (Global.IZIPAY_ENABLED && Global.IZIPAY_PUBLIC_KEY)) &&
+        (!isUsd || !izipaySupportsUsd || ['true', '1', true, 1, 'on', 'yes', 'si'].includes(izipaySupportsUsd))
+    );
+
+    // Culqi y Powerpay solo soportan Soles (PEN)
+    const culqiGenEnabled = generals?.find(x => x.correlative === 'checkout_culqi')?.description;
+    const culqiGenKey = generals?.find(x => x.correlative === 'checkout_culqi_public_key')?.description;
+    const isCulqiAvailable = !isUsd && Boolean(
+        ((culqiGenEnabled && ['true', '1', true, 1].includes(culqiGenEnabled)) && (culqiGenKey || Global.CULQI_PUBLIC_KEY)) ||
+        (Global.CULQI_ENABLED && Global.CULQI_PUBLIC_KEY)
+    );
+
+    const powerpayGenEnabled = generals?.find(x => x.correlative === 'checkout_powerpay')?.description;
+    const powerpayMerchantId = generals?.find(x => x.correlative === 'checkout_powerpay_merchant_id')?.description;
+    const isPowerpayAvailable = !isUsd && Boolean(
+        (powerpayGenEnabled && ['true', '1', true, 1, 'on', 'yes', 'si'].includes(powerpayGenEnabled)) && powerpayMerchantId
+    );
+
+    const izipayDisplayName = generals?.find(x => x.correlative === 'checkout_izipay_name')?.description || Global.IZIPAY_NAME || "Izipay (Tarjetas y Billeteras)";
+    const culqiDisplayName = generals?.find(x => x.correlative === 'checkout_culqi_name')?.description || Global.CULQI_NAME || "Culqi (Tarjetas y Yape)";
+    const powerpayDisplayName = generals?.find(x => x.correlative === 'checkout_powerpay_name')?.description || "Powerpay (BBVA - Cuotas sin intereses)";
+
+    const isAnyPaymentAvailable = isCulqiAvailable || isIzipayAvailable || isPowerpayAvailable;
+
+    const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(() => {
+        if (isUsd) return 'izipay';
+        if (isIzipayAvailable) return 'izipay';
+        if (isPowerpayAvailable) return 'powerpay';
+        if (isCulqiAvailable) return 'culqi';
+        return 'izipay';
+    });
+
+    // Auto-selección si cambia la disponibilidad de métodos o si la moneda es USD
+    useEffect(() => {
+        if (isUsd) {
+            setSelectedPaymentMethod('izipay');
+            return;
+        }
+        if (!isAnyPaymentAvailable) return;
+        if (selectedPaymentMethod === 'culqi' && !isCulqiAvailable) {
+            setSelectedPaymentMethod(isIzipayAvailable ? 'izipay' : (isPowerpayAvailable ? 'powerpay' : 'culqi'));
+        } else if (selectedPaymentMethod === 'izipay' && !isIzipayAvailable) {
+            setSelectedPaymentMethod(isPowerpayAvailable ? 'powerpay' : (isCulqiAvailable ? 'culqi' : 'izipay'));
+        } else if (selectedPaymentMethod === 'powerpay' && !isPowerpayAvailable) {
+            setSelectedPaymentMethod(isIzipayAvailable ? 'izipay' : (isCulqiAvailable ? 'culqi' : 'powerpay'));
+        }
+    }, [isUsd, isCulqiAvailable, isIzipayAvailable, isPowerpayAvailable]);
+
+    // Asegurar sincronización en memoria con Global para el SDK de Izipay
+    useEffect(() => {
+        if (isIzipayAvailable && izipayGenKey) {
+            Global.IZIPAY_ENABLED = true;
+            Global.IZIPAY_PUBLIC_KEY = izipayGenKey;
+            if (typeof window !== 'undefined') {
+                window.IZIPAY_ENABLED = true;
+                window.IZIPAY_PUBLIC_KEY = izipayGenKey;
+            }
+        }
+    }, [isIzipayAvailable, izipayGenKey]);
+    const [rawShippingOptions, setRawShippingOptions] = useState([]);
     const [shippingOptions, setShippingOptions] = useState([]);
     const [selectedOption, setSelectedOption] = useState(null);
+
+    useEffect(() => {
+        if (rawShippingOptions.length > 0) {
+            const formatted = rawShippingOptions.map(opt => ({
+                ...opt,
+                price: isUsd ? convertPenToActiveCurrency(opt.original_price ?? opt.price, 'usd') : (opt.original_price ?? opt.price ?? 0)
+            }));
+            setShippingOptions(formatted);
+            const match = formatted.find(o => o.type === selectedOption) || formatted[0];
+            if (match) {
+                setEnvio(match.price);
+            }
+        }
+    }, [isUsd]);
     const [costsGet, setCostsGet] = useState(null);
     const [errors, setErrors] = useState({});
     const [searchInput, setSearchInput] = useState("");
@@ -558,9 +655,15 @@ export default function ShippingStep({
                 setSelectedStore(null);
             }
 
-            setShippingOptions(options);
-            setSelectedOption(options[0]?.type || null);
-            setEnvio(options[0]?.price || 0);
+            setRawShippingOptions(options.map(opt => ({ ...opt, original_price: opt.price })));
+            const convertedOptions = options.map(opt => ({
+                ...opt,
+                original_price: opt.price,
+                price: isUsd ? convertPenToActiveCurrency(opt.price, 'usd') : (opt.price || 0)
+            }));
+            setShippingOptions(convertedOptions);
+            setSelectedOption(convertedOptions[0]?.type || null);
+            setEnvio(convertedOptions[0]?.price || 0);
             setExpandedCharacteristics(false); // Reset expansion state when location changes
             
         } catch (error) {
@@ -572,6 +675,7 @@ export default function ShippingStep({
                 position: "bottom-center",
             });
           
+            setRawShippingOptions([]);
             setShippingOptions([]);
             setSelectedOption(null);
             setEnvio(0);
@@ -644,6 +748,102 @@ export default function ShippingStep({
         }
 
         setPaymentLoading(true);
+
+        // Flujo de pago para Izipay Pop-up
+        if (selectedPaymentMethod === 'izipay') {
+            if (!isIzipayAvailable) {
+                toast.error("Método de pago no disponible", {
+                    description: "Izipay no está configurado correctamente.",
+                    icon: <XCircle className="h-5 w-5 text-red-500" />,
+                    duration: 4000,
+                    position: "top-center",
+                });
+                setPaymentLoading(false);
+                return;
+            }
+
+            const iziRequest = {
+                user_id: user?.id,
+                ...formData,
+                fullname: `${formData.name} ${formData.lastname}`,
+                country: "Perú",
+                document_type: formData.documentType,
+                amount: roundToTwoDecimals(finalTotalWithCommission),
+                delivery: roundToTwoDecimals(envio),
+                currency: isUsd ? 'USD' : 'PEN',
+                seguro_importacion_total: roundToTwoDecimals(seguroImportacionTotal || 0),
+                derecho_arancelario_total: roundToTwoDecimals(derechoArancelarioTotal || 0),
+                flete_total: roundToTwoDecimals(fleteTotal || 0),
+                delivery_type: selectedOption,
+                store_id: selectedOption === "store_pickup" ? selectedStore?.id : null,
+                cart: cart,
+                coupon_id: appliedCoupon?.id || null,
+                coupon_code: appliedCoupon?.code || null,
+                coupon_discount: roundToTwoDecimals(couponDiscount || 0),
+                payment_commission: roundToTwoDecimals(calculatedCommission),
+                payment_commission_percentage: roundToTwoDecimals(activeCommissionPct),
+                payment_method: 'izipay',
+                applied_promotions: automaticDiscounts || [],
+                promotion_discount: roundToTwoDecimals(automaticDiscountTotal || 0),
+            };
+
+            try {
+                const response = await processIzipayPayment(iziRequest);
+                if (response && response.status) {
+                    const saleData = response.data || response.sale;
+                    const itemsCart = (Array.isArray(cart) && cart.length > 0)
+                        ? [...cart]
+                        : (Array.isArray(response.sale) ? response.sale : (saleData?.details || []));
+                    setSale(itemsCart);
+                    setDelivery(saleData?.delivery || envio);
+                    setCode(response.orderNumber || saleData?.code);
+                    window.history.pushState(null, '', `?code=${response.orderNumber || saleData?.code}`);
+                    setCart([]);
+                    onContinue();
+                }
+            } catch (err) {
+                console.error("❌ Error en processIzipayPayment:", err);
+            } finally {
+                setPaymentLoading(false);
+            }
+            return;
+        }
+
+        if (selectedPaymentMethod === 'powerpay') {
+            const powerpayRequest = {
+                user_id: user?.id || null,
+                ...formData,
+                fullname: `${formData.name} ${formData.lastname}`,
+                country: "Perú",
+                document_type: formData.documentType || 'DNI',
+                document: formData.document,
+                amount: roundToTwoDecimals(finalTotalWithCommission),
+                delivery: roundToTwoDecimals(envio),
+                seguro_importacion_total: roundToTwoDecimals(seguroImportacionTotal || 0),
+                derecho_arancelario_total: roundToTwoDecimals(derechoArancelarioTotal || 0),
+                flete_total: roundToTwoDecimals(fleteTotal || 0),
+                delivery_type: selectedOption,
+                store_id: selectedOption === "store_pickup" ? selectedStore?.id : null,
+                cart: cart,
+                coupon_id: appliedCoupon?.id || null,
+                coupon_code: appliedCoupon?.code || null,
+                coupon_discount: roundToTwoDecimals(couponDiscount || 0),
+                payment_commission: roundToTwoDecimals(calculatedCommission),
+                payment_commission_percentage: roundToTwoDecimals(activeCommissionPct),
+                payment_method: 'powerpay',
+                applied_promotions: automaticDiscounts || [],
+                promotion_discount: roundToTwoDecimals(automaticDiscountTotal || 0),
+            };
+
+            try {
+                await processPowerpayPayment(powerpayRequest);
+            } catch (err) {
+                console.error("❌ Error en processPowerpayPayment:", err);
+            } finally {
+                setPaymentLoading(false);
+            }
+            return;
+        }
 
         try {
             // ✅ Verificar que Culqi esté habilitado antes de procesar el pago
@@ -857,14 +1057,18 @@ export default function ShippingStep({
             // Obtener IDs de categorías y productos del carrito
             const categoryIds = [...new Set(cart.map(item => item.category_id).filter(Boolean))];
             const productIds = cart.map(item => item.id);
-
-       
+            const appliedRuleIds = (automaticDiscounts || [])
+                .filter(d => d.id !== 'catalog_offer_discount')
+                .map(d => d.id || d.rule_id)
+                .filter(Boolean);
 
             const response = await CouponsRest.validateCoupon({
                 code: couponCode.trim(),
                 cart_total: subTotal,
                 category_ids: categoryIds,
-                product_ids: productIds
+                product_ids: productIds,
+                applied_rule_ids: appliedRuleIds,
+                currency: activeCurrency,
             });
 
            
@@ -945,8 +1149,8 @@ export default function ShippingStep({
         return parseFloat(number.toFixed(2));
     };
 
-    // Calcular el total base antes de cupón
-    const totalBase = roundToTwoDecimals(subTotal) + roundToTwoDecimals(igv) + roundToTwoDecimals(envio) + roundToTwoDecimals(seguroImportacionTotal) + roundToTwoDecimals(derechoArancelarioTotal) - roundToTwoDecimals(automaticDiscountTotal);
+    // Calcular el total base antes de cupón (directamente desde totalFinal para consistencia con todos los descuentos e IGV)
+    const totalBase = roundToTwoDecimals(totalFinal + (couponDiscount || 0));
 
     // Calcular el descuento del cupón sobre el total base
     let calculatedCouponDiscount = 0;
@@ -965,12 +1169,18 @@ export default function ShippingStep({
 
     const finalTotalWithCoupon = Math.max(0, roundToTwoDecimals(totalBase - calculatedCouponDiscount));
 
-    // Comisión del método de pago (Culqi)
+    // Comisión del método de pago (Culqi / Izipay / Powerpay)
     const culqiCommission = parseFloat(Global.get("checkout_culqi_commission") || 0);
+    const izipayCommission = parseFloat(Global.get("checkout_izipay_commission") || Global.IZIPAY_COMMISSION || 0);
+    const powerpayCommission = parseFloat(generals?.find(x => x.correlative === 'checkout_powerpay_commission')?.description || 0);
+    const activeCommissionPct = selectedPaymentMethod === 'izipay'
+        ? izipayCommission
+        : (selectedPaymentMethod === 'powerpay' ? powerpayCommission : culqiCommission);
     const calculatedCommission = roundToTwoDecimals(
-        finalTotalWithCoupon * (culqiCommission / 100)
+        finalTotalWithCoupon * (activeCommissionPct / 100)
     );
     const finalTotalWithCommission = roundToTwoDecimals(finalTotalWithCoupon + calculatedCommission);
+    const totalDiscounts = roundToTwoDecimals((couponDiscount || 0) + (automaticDiscountTotal || 0));
 
     // Componente Modal de Login
     const LoginModal = () => {
@@ -1331,6 +1541,207 @@ export default function ShippingStep({
                         </div>
                     )}
 
+                    {/* 4. Sección de Selección de Pasarela / Método de Pago */}
+                    <div className="space-y-4 pt-6 border-t border-gray-200">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <h3 className="text-lg font-semibold text-neutral-800 flex items-center gap-2">
+                                    <CreditCard className="w-5 h-5 text-primary" />
+                                    Método de pago
+                                </h3>
+                                <p className="text-xs text-neutral-500 mt-0.5">
+                                    Elige la pasarela con la que deseas procesar tu compra de forma 100% segura.
+                                </p>
+                            </div>
+                            <div className="hidden sm:flex items-center gap-1.5 text-xs text-green-700 bg-green-50 border border-green-200 px-2.5 py-1 rounded-full">
+                                <ShieldCheck className="w-3.5 h-3.5" />
+                                <span>Encriptación SSL 256-bit</span>
+                            </div>
+                        </div>
+
+                        {isUsd && (
+                            <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-center gap-3 text-sm text-blue-900 shadow-sm">
+                                <InfoIcon className="w-5 h-5 text-blue-600 shrink-0" />
+                                <div>
+                                    <span className="font-semibold block">Pago en Dólares Americanos (USD)</span>
+                                    <span className="text-xs text-blue-700">Tu compra se procesará de forma segura a través de <strong>Izipay</strong>, la pasarela autorizada para transacciones internacionales y en USD.</span>
+                                </div>
+                            </div>
+                        )}
+
+                        {isAnyPaymentAvailable ? (
+                            <div className="grid grid-cols-1 gap-3">
+                                {/* Tarjeta Izipay */}
+                                {isIzipayAvailable && (
+                                    <div
+                                        onClick={() => setSelectedPaymentMethod('izipay')}
+                                        className={`relative p-4 border-2 rounded-2xl cursor-pointer transition-all duration-200 ${
+                                            selectedPaymentMethod === 'izipay'
+                                                ? 'border-primary bg-primary/5 shadow-sm ring-1 ring-primary'
+                                                : 'border-gray-200 hover:border-gray-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="flex items-start gap-3.5">
+                                                <input
+                                                    type="radio"
+                                                    name="mainPaymentMethod"
+                                                    value="izipay"
+                                                    checked={selectedPaymentMethod === 'izipay'}
+                                                    onChange={() => setSelectedPaymentMethod('izipay')}
+                                                    className="mt-1 text-primary focus:ring-primary h-4 w-4 cursor-pointer"
+                                                />
+                                                <div>
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="text-base font-semibold text-neutral-900">
+                                                            {izipayDisplayName}
+                                                        </span>
+                                                        <span className="bg-red-100 text-red-700 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                                                            Pop-up Oficial
+                                                        </span>
+                                                        {izipayCommission > 0 && (
+                                                            <span className="bg-yellow-100 text-yellow-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                                                                +{izipayCommission}% comisión
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-xs text-neutral-600 mt-1">
+                                                        Paga de forma rápida y segura en ventana emergente sin salir de la tienda con Tarjetas de Crédito / Débito y Billeteras Digitales.
+                                                    </p>
+                                                    <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">Visa</span>
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">Mastercard</span>
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">Amex</span>
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">Diners</span>
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-purple-50 text-[11px] font-bold text-purple-700 border border-purple-200 shadow-2xs">Yape</span>
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-cyan-50 text-[11px] font-bold text-cyan-700 border border-cyan-200 shadow-2xs">Plin</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            {selectedPaymentMethod === 'izipay' && (
+                                                <CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Tarjeta Culqi */}
+                                {isCulqiAvailable && (
+                                    <div
+                                        onClick={() => setSelectedPaymentMethod('culqi')}
+                                        className={`relative p-4 border-2 rounded-2xl cursor-pointer transition-all duration-200 ${
+                                            selectedPaymentMethod === 'culqi'
+                                                ? 'border-primary bg-primary/5 shadow-sm ring-1 ring-primary'
+                                                : 'border-gray-200 hover:border-gray-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="flex items-start gap-3.5">
+                                                <input
+                                                    type="radio"
+                                                    name="mainPaymentMethod"
+                                                    value="culqi"
+                                                    checked={selectedPaymentMethod === 'culqi'}
+                                                    onChange={() => setSelectedPaymentMethod('culqi')}
+                                                    className="mt-1 text-primary focus:ring-primary h-4 w-4 cursor-pointer"
+                                                />
+                                                <div>
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="text-base font-semibold text-neutral-900">
+                                                            {culqiDisplayName}
+                                                        </span>
+                                                        {culqiCommission > 0 && (
+                                                            <span className="bg-yellow-100 text-yellow-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                                                                +{culqiCommission}% comisión
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-xs text-neutral-600 mt-1">
+                                                        Paga con tarjeta de débito/crédito, PagoEfectivo o banca por internet a través de la pasarela Culqi.
+                                                    </p>
+                                                    <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">Tarjetas</span>
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">Banca por Internet</span>
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-purple-50 text-[11px] font-bold text-purple-700 border border-purple-200 shadow-2xs">Yape</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            {selectedPaymentMethod === 'culqi' && (
+                                                <CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Tarjeta Powerpay */}
+                                {isPowerpayAvailable && (
+                                    <div
+                                        onClick={() => setSelectedPaymentMethod('powerpay')}
+                                        className={`relative p-4 border-2 rounded-2xl cursor-pointer transition-all duration-200 ${
+                                            selectedPaymentMethod === 'powerpay'
+                                                ? 'border-primary bg-primary/5 shadow-sm ring-1 ring-primary'
+                                                : 'border-gray-200 hover:border-gray-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="flex items-start gap-3.5">
+                                                <input
+                                                    type="radio"
+                                                    name="mainPaymentMethod"
+                                                    value="powerpay"
+                                                    checked={selectedPaymentMethod === 'powerpay'}
+                                                    onChange={() => setSelectedPaymentMethod('powerpay')}
+                                                    className="mt-1 text-primary focus:ring-primary h-4 w-4 cursor-pointer"
+                                                />
+                                                <div>
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="text-base font-semibold text-neutral-900">
+                                                            {powerpayDisplayName}
+                                                        </span>
+                                                        <span className="bg-purple-100 text-purple-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                                                            BBVA
+                                                        </span>
+                                                        <span className="bg-emerald-100 text-emerald-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                                                            Cuotas sin intereses
+                                                        </span>
+                                                        {powerpayCommission > 0 && (
+                                                            <span className="bg-yellow-100 text-yellow-800 text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                                                                +{powerpayCommission}% comisión
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-xs text-neutral-600 mt-1">
+                                                        Paga en hasta 3 cuotas al 0% de interés o cuotas flexibles con tarjeta de crédito sin afectar toda tu línea.
+                                                    </p>
+                                                    <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">0% Interés</span>
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">3, 6 y 12 Cuotas</span>
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-purple-50 text-[11px] font-bold text-purple-700 border border-purple-200 shadow-2xs">Powerpay</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            {selectedPaymentMethod === 'powerpay' && (
+                                                <CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-xl flex items-start gap-3">
+                                <InfoIcon className="h-5 w-5 text-yellow-600 shrink-0 mt-0.5" />
+                                <div>
+                                    <p className="text-sm font-medium text-yellow-800">
+                                        No hay pasarelas de pago configuradas
+                                    </p>
+                                    <p className="text-xs text-yellow-700 mt-0.5">
+                                        El procesamiento de pagos en línea está deshabilitado temporalmente. Por favor active y configure Izipay, Culqi o Powerpay desde el panel de administración.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
                     {!noContinue && (
                         <div className="flex flex-col md:flex-row justify-end gap-3 md:gap-4 mt-6">
                             <ButtonSecondary type="button" onClick={() => window.history.back()} className="w-full md:w-auto">
@@ -1348,71 +1759,48 @@ export default function ShippingStep({
             <div className="bg-[#F7F9FB] rounded-xl shadow-lg p-6 col-span-2 h-max">
                 <h3 className="text-2xl font-bold pb-6">Resumen</h3>
 
+                {/* 1. Lista de productos */}
                 <div className="space-y-4 border-b-2 pb-6">
-                    {cart.map((item) => (
-                        <div key={item.id} className="flex items-center gap-4">
-                            <img
-                                src={item.type === 'combo' ? `/storage/images/combo/${item.image}` : `/storage/images/item/${item.image}`}
-                                alt={item.name}
-                                className="w-16 h-16 object-cover rounded-lg"
-                                onError={(e) =>
-                                    (e.target.src =
-                                        "/api/cover/thumbnail/null")
-                                }
-                            />
-                            <div>
-                                <h4 className="font-medium">{item.name}</h4>
-                                <p className="text-sm customtext-neutral-dark">Cantidad: {item.quantity}</p>
-                                <p className="text-sm customtext-neutral-dark">{CurrencySymbol()}{Number2Currency(item.final_price)}</p>
+                    {cart.map((item) => {
+                        const resolved = resolveItemPrices(item, activeCurrency);
+                        const regularItemPrice = parseFloat(resolved.price || resolved.finalPrice || 0);
+                        const finalItemPrice = parseFloat(resolved.finalPrice ?? resolved.price ?? 0);
+                        const hasDiscount = regularItemPrice > finalItemPrice;
+                        const qty = item.quantity || 1;
+
+                        return (
+                            <div key={item.id} className="flex items-center gap-4">
+                                <img
+                                    src={item.type === 'combo' ? `/storage/images/combo/${item.image}` : `/storage/images/item/${item.image}`}
+                                    alt={item.name}
+                                    className="w-16 h-16 object-cover rounded-lg"
+                                    onError={(e) =>
+                                        (e.target.src =
+                                            "/api/cover/thumbnail/null")
+                                    }
+                                />
+                                <div className="flex-1 min-w-0">
+                                    <h4 className="font-medium text-sm truncate">{item.name}</h4>
+                                    <p className="text-sm customtext-neutral-dark">Cantidad: {qty}</p>
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-sm font-semibold customtext-neutral-dark">
+                                            {CurrencySymbol()}{Number2Currency(roundToTwoDecimals(finalItemPrice * qty))}
+                                        </span>
+                                        {hasDiscount && (
+                                            <span className="text-xs text-gray-400 line-through">
+                                                {CurrencySymbol()}{Number2Currency(roundToTwoDecimals(regularItemPrice * qty))}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
 
                 <div className="space-y-4 mt-6">
-                    <div className="flex justify-between">
-                        <span>Subtotal:</span>
-                        <span>{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(subTotal))}</span>
-                    </div>
-                    <div className="flex justify-between">
-                        <span>IGV ({Number(generals?.find(x => x.correlative === 'igv_checkout')?.description || 18)}%):</span>
-                        <span>{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(igv))}</span>
-                    </div>
-                    {
-                        Number(generals?.find(x => x.correlative === 'importation_seguro')?.description) > 0 &&
-                        <div className="flex justify-between">
-                            <span>Seguro ({Number(generals?.find(x => x.correlative === 'importation_seguro')?.description || 0).toFixed(2)}%):</span>
-                            <span>{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(seguroImportacionTotal))}</span>
-                        </div>
-                    }
-                    {
-                        Number(generals?.find(x => x.correlative === 'importation_derecho_arancelario')?.description) > 0 &&
-                        <div className="flex justify-between">
-                            <span>
-                                Derecho arancelario
-                                {
-                                    generals?.find(x => x.correlative === 'importation_derecho_arancelario_descripcion')?.description &&
-                                    <Tippy content={<p className="whitespace-pre-line">{generals?.find(x => x.correlative === 'importation_derecho_arancelario_descripcion')?.description}</p>} allowHTML>
-                                        <i className="mdi mdi-information ms-1"></i>
-                                    </Tippy>
-                                }
-                            </span>
-                            <span>{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(derechoArancelarioTotal))}</span>
-                        </div>
-                    }
-                    <div className="flex justify-between">
-                        <span>Envío:</span>
-                        <span className="font-semibold">
-                            {selectedOption === "free" || selectedOption === "store_pickup" || envio === 0 ? (
-                                <span className="customtext-neutral-dark">Gratis</span>
-                            ) : (
-                                `${CurrencySymbol()} ${Number2Currency(envio)}`
-                            )}
-                        </span>
-                    </div>
-
-                    {/* Sección de cupón */}
-                    <div className="space-y-4 border-t pt-4">
+                    {/* 2. Cupón de descuento (input) y descuentos automáticos aplicados */}
+                    <div className="space-y-4 border-b pb-6">
                         <div className="space-y-3">
                             <label className="block text-sm font-medium customtext-neutral-dark">
                                 ¿Tienes un cupón de descuento?
@@ -1491,23 +1879,20 @@ export default function ShippingStep({
                                             <span className="customtext-primary font-bold text-base">
                                                 -{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(couponDiscount))}
                                             </span>
-                                           {/* <p className="customtext-primary text-xs">Descuento aplicado</p> */}
                                         </div>
                                     </div>
                                 </div>
                             )}
                         </div>
-                    </div>
 
-                    {/* Sección de descuentos automáticos */}
-                    {automaticDiscounts && automaticDiscounts.length > 0 && (
-                        <div className="space-y-4 border-t pt-4">
-                            <div className="space-y-3">
+                        {/* Descuentos automáticos aplicados */}
+                        {automaticDiscounts && automaticDiscounts.length > 0 && (
+                            <div className="space-y-3 pt-3">
                                 <div className="text-sm font-medium customtext-neutral-dark mb-2">
                                     🎉 Descuentos automáticos aplicados:
                                 </div>
                                 {automaticDiscounts.map((discount, index) => (
-                                    <div key={index} className=" border-2  rounded-xl p-4">
+                                    <div key={index} className="border-2 rounded-xl p-4">
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-3 w-8/12">
                                                 <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center flex-shrink-0">
@@ -1534,59 +1919,96 @@ export default function ShippingStep({
                                         </div>
                                     </div>
                                 ))}
-                                {automaticDiscountTotal > 0 && (
-                                    <div className="l p-3">
-                                        <div className="flex justify-between items-center">
-                                            <span className="customtext-neutral-dark font-semibold">Total descuentos automáticos:</span>
-                                            <span className="customtext-neutral-dark font-bold text-lg">
-                                                -{CurrencySymbol()}{Number2Currency(automaticDiscountTotal)}
-                                            </span>
-                                        </div>
-                                    </div>
-                                )}
                             </div>
+                        )}
+                    </div>
+
+                    {/* 3. Subtotal */}
+                    <div className="flex justify-between">
+                        <span>Subtotal:</span>
+                        <span className="font-semibold">{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(subTotal))}</span>
+                    </div>
+
+                    {/* 4. Descuentos totales */}
+                    <div className="flex justify-between">
+                        <span>Descuentos totales:</span>
+                        <span className="font-semibold">
+                            {totalDiscounts > 0 ? `-${CurrencySymbol()}${Number2Currency(roundToTwoDecimals(totalDiscounts))}` : `${CurrencySymbol()}0.00`}
+                        </span>
+                    </div>
+
+                    {/* 5. Envío */}
+                    <div className="flex justify-between">
+                        <span>Envío:</span>
+                        <span className="font-semibold">
+                            {selectedOption === "free" || selectedOption === "store_pickup" || envio === 0 ? (
+                                <span className="customtext-neutral-dark">Gratis</span>
+                            ) : (
+                                `${CurrencySymbol()} ${Number2Currency(roundToTwoDecimals(envio))}`
+                            )}
+                        </span>
+                    </div>
+                    {
+                        Number(generals?.find(x => x.correlative === 'importation_seguro')?.description) > 0 &&
+                        <div className="flex justify-between">
+                            <span>Seguro ({Number(generals?.find(x => x.correlative === 'importation_seguro')?.description || 0).toFixed(2)}%):</span>
+                            <span>{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(seguroImportacionTotal))}</span>
                         </div>
-                    )}
+                    }
+                    {
+                        Number(generals?.find(x => x.correlative === 'importation_derecho_arancelario')?.description) > 0 &&
+                        <div className="flex justify-between">
+                            <span>
+                                Derecho arancelario
+                                {
+                                    generals?.find(x => x.correlative === 'importation_derecho_arancelario_descripcion')?.description &&
+                                    <Tippy content={<p className="whitespace-pre-line">{generals?.find(x => x.correlative === 'importation_derecho_arancelario_descripcion')?.description}</p>} allowHTML>
+                                        <i className="mdi mdi-information ms-1"></i>
+                                    </Tippy>
+                                }
+                            </span>
+                            <span>{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(derechoArancelarioTotal))}</span>
+                        </div>
+                    }
 
-                    {/* Productos gratuitos {freeItems.length > 0 && (
-                        <FreeItemsDisplay freeItems={freeItems} />
-                    )} */}
-                    
-                  
+                    {/* 6. IGV (18%) */}
+                    {(() => {
+                        const rawIgv = generals?.find(x => x.correlative === 'igv_checkout')?.description ?? Global?.IGV_CHECKOUT;
+                        const igvRate = (rawIgv !== undefined && rawIgv !== null && rawIgv !== '') ? Number(rawIgv) : (Global?.IGV_RATE !== undefined ? Global.IGV_RATE : 18);
+                        const igvTypeDesc = generals?.find(x => x.correlative === 'igv_type')?.description ?? Global?.IGV_TYPE;
+                        const isAdded = igvTypeDesc === 'added';
+                        if (igvRate <= 0) return null;
+                        return (
+                            <div className="flex justify-between">
+                                <span>IGV ({igvRate}%{isAdded ? '' : ' incluido'}):</span>
+                                <span className="font-semibold">{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(igv))}</span>
+                            </div>
+                        );
+                    })()}
 
-                    {culqiCommission > 0 && (
+                    {activeCommissionPct > 0 && (
                         <div className="flex justify-between text-yellow-600 pb-2">
-                            <span>Comisión ({culqiCommission}%)</span>
+                            <span>Comisión ({activeCommissionPct}%)</span>
                             <span className="font-semibold">
                                 +{CurrencySymbol()}{Number2Currency(calculatedCommission)}
                             </span>
                         </div>
                     )}
 
+                    {/* 7. Total */}
                     <div className="pt-4 border-t-2">
                         <div className="flex justify-between font-bold text-lg">
                             <span>Total:</span>
-                            <span>{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(finalTotalWithCommission))}</span>
+                            <span className="text-xl customtext-primary">{CurrencySymbol()}{Number2Currency(roundToTwoDecimals(finalTotalWithCommission))}</span>
                         </div>
                     </div>
 
-                    {!Global.CULQI_ENABLED && (
+                    {!isAnyPaymentAvailable && (
                         <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
                             <div className="flex items-center">
                                 <InfoIcon className="h-5 w-5 text-yellow-600 mr-2" />
                                 <span className="text-sm text-yellow-800">
-                                    El procesamiento de pagos con tarjeta está temporalmente deshabilitado
-                                </span>
-                            </div>
-                        </div>
-                    )}
-
-                    {Global.CULQI_ENABLED && !Global.CULQI_PUBLIC_KEY && (
-                        <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-                            <div className="flex items-center">
-                                <XCircle className="h-5 w-5 text-red-600 mr-2" />
-                                <span className="text-sm text-red-800">
-                                    Error de configuración: Sistema de pagos no configurado
+                                    El procesamiento de pagos en línea está temporalmente deshabilitado
                                 </span>
                             </div>
                         </div>
@@ -1594,11 +2016,11 @@ export default function ShippingStep({
 
                     <ButtonPrimary 
                         onClick={handlePayment} 
-                        disabled={paymentLoading || !Global.CULQI_ENABLED || !Global.CULQI_PUBLIC_KEY}
+                        disabled={paymentLoading || !isAnyPaymentAvailable}
                         loading={paymentLoading}
-                        className={`w-full mt-6 ${data?.class_button || 'text-white'} ${(!Global.CULQI_ENABLED || !Global.CULQI_PUBLIC_KEY) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        className={`w-full mt-6 ${data?.class_button || 'text-white'} ${!isAnyPaymentAvailable ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
-                        {paymentLoading ? "Procesando..." : !Global.CULQI_ENABLED ? "Pago no disponible" : !Global.CULQI_PUBLIC_KEY ? "Configuración pendiente" : `Pagar ${CurrencySymbol()}${Number2Currency(roundToTwoDecimals(finalTotalWithCommission))}`}
+                        {paymentLoading ? "Procesando..." : (!isAnyPaymentAvailable) ? "Pago no disponible" : `Pagar con ${selectedPaymentMethod === 'powerpay' ? 'Powerpay' : (selectedPaymentMethod === 'izipay' ? 'Izipay' : 'Culqi')} ${CurrencySymbol()}${Number2Currency(roundToTwoDecimals(finalTotalWithCommission))}`}
                     </ButtonPrimary>
 
                     <ButtonSecondary 

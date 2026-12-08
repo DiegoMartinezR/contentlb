@@ -745,7 +745,7 @@
           "mobileSearch",
           "backgroundColor",
           "class_logo",
-          "select:type_modal_cart:Tipo de Modal Carrito:CartModal|Normal,CartModalBananaLab|Banana Lab,CartModalIbergruas|Ibergruas,CartModalLaPetaca|La Petaca,CartModalMiBalon|Mi Balón,CartModalRainstar|Rainstar",
+          "select:type_modal_cart:Tipo de Modal Carrito:CartModal|Normal,CartModalBananaLab|Banana Lab,CartModalIbergruas|Ibergruas,CartModalLaPetaca|La Petaca,CartModalMiBalon|Mi Balón,CartModalRainstar|Rainstar,CartTwenty|Twenty",
           "select:type_topbar:Tipo de TopBar:TopBarSimple|Simple,TopBarSocials|Socials,TopBarPages|Pages,TopBarCart|Cart,TopBarCopyright|Copyright,TopBarPanni|Panni,TopBarAddress|Address,TopBarMarquee|Marquee,none|Ninguno"
         ],
         "using": {
@@ -3703,14 +3703,17 @@
             "recommended",
             "offering",
             "is_new",
-            "most_view"
+            "most_view",
+            "views",
+            "recently_viewed"
           ],
           "with": [
             "category",
             "subcategory",
             "brand",
             "badge",
-            "badges"
+            "badges",
+            "comments"
           ],
           "limit": 12
         }
@@ -3731,7 +3734,9 @@
             "recommended",
             "offering",
             "is_new",
-            "most_view"
+            "most_view",
+            "views",
+            "recently_viewed"
           ],
           "with": [
             "category",
@@ -4517,7 +4522,8 @@
           "background",
           "element_id",
           "select:related_filter:Filtro Relacionados:category|Por Categoría,collection|Por Colección,brand|Por Marca",
-          "related_limit"
+          "related_limit",
+          "select:type_modal_cart:Tipo de Modal Carrito:CartModal|Normal,CartModalBananaLab|Banana Lab,CartModalIbergruas|Ibergruas,CartModalLaPetaca|La Petaca,CartModalMiBalon|Mi Balón,CartModalRainstar|Rainstar,CartTwenty|Twenty"
         ],
         "generals": [
           "phone_whatsapp",
@@ -4696,6 +4702,7 @@
         },
         "generals": [
           "igv_checkout",
+          "igv_type",
           "checkout_culqi",
           "checkout_culqi_name",
           "checkout_culqi_public_key",
@@ -4717,6 +4724,8 @@
           "class_button"
         ],
         "generals": [
+          "igv_checkout",
+          "igv_type",
           "importation_flete",
           "importation_seguro",
           "importation_derecho_arancelario",
@@ -4731,6 +4740,8 @@
           "class_button"
         ],
         "generals": [
+          "igv_checkout",
+          "igv_type",
           "importation_flete",
           "importation_seguro",
           "importation_derecho_arancelario",
@@ -4750,6 +4761,7 @@
         },
         "generals": [
           "igv_checkout",
+          "igv_type",
           "checkout_culqi",
           "checkout_culqi_name",
           "checkout_culqi_public_key",
@@ -4789,6 +4801,7 @@
         },
         "generals": [
           "igv_checkout",
+          "igv_type",
           "checkout_culqi",
           "checkout_culqi_name",
           "checkout_culqi_public_key",
@@ -4824,6 +4837,7 @@
         },
         "generals": [
           "igv_checkout",
+          "igv_type",
           "checkout_culqi",
           "checkout_culqi_name",
           "checkout_culqi_public_key",
@@ -4855,6 +4869,7 @@
         },
         "generals": [
           "igv_checkout",
+          "igv_type",
           "checkout_culqi",
           "checkout_culqi_name",
           "checkout_culqi_public_key",
@@ -4889,6 +4904,7 @@
         },
         "generals": [
           "igv_checkout",
+          "igv_type",
           "checkout_culqi",
           "checkout_culqi_name",
           "checkout_culqi_public_key",
@@ -5483,6 +5499,25 @@
         }
       },
       {
+        "id": "BlogSectionLarbis",
+        "name": "BlogSectionLarbis (Historias de Éxito / Proyectos)",
+        "data": [
+          "badge_text",
+          "title",
+          "button_text",
+          "button_link",
+          "class_section",
+          "class_title"
+        ],
+        "using": {
+          "model": "Post",
+          "limit": 6,
+          "with": [
+            "category"
+          ]
+        }
+      },
+      {
         "id": "BlogSectionMicjc",
         "name": "BlogSectionMicjc",
         "image": "blog-section-micjc.png",
@@ -5823,6 +5858,27 @@
           "title",
           "description",
           "about_url",
+          "class_title"
+        ],
+        "using": {
+          "model": "Aboutus"
+        }
+      },
+      {
+        "id": "AboutLarbis",
+        "name": "AboutLarbis (LarBis Confort)",
+        "data": [
+          "title",
+          "subtitle",
+          "pill_valores",
+          "pill_proyectos",
+          "pill_contacto",
+          "purpose_badge",
+          "purpose_title",
+          "purpose_text",
+          "values_badge",
+          "values_title",
+          "values_subtitle",
           "class_title"
         ],
         "using": {
@@ -7697,6 +7753,17 @@
         "using": {
           "model": "Ad"
         }
+      },
+      {
+        "id": "AdSubscriptionLarbis",
+        "name": "Pop-up Suscripción LarBis",
+        "image": "ad-modal.png",
+        "using": {
+          "model": "Ad"
+        },
+        "generals": [
+          "privacy_policy"
+        ]
       }
     ]
   },
@@ -7983,6 +8050,26 @@
             "items"
           ]
         }
+      }
+    ]
+  },
+  {
+    "id": "wishlist",
+    "icon": "mdi mdi-heart-outline",
+    "name": "Lista de Deseos",
+    "options": [
+      {
+        "id": "WishlistLarBis",
+        "name": "LarBis",
+        "image": "wishlist-larbis.png",
+        "data": [
+          "title",
+          "subtitle",
+          "empty_title",
+          "empty_text",
+          "empty_button_text",
+          "empty_button_url"
+        ]
       }
     ]
   }

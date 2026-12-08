@@ -1,5 +1,5 @@
 import { Minus, Plus, Trash2, Package, Gift } from "lucide-react";
-import { CurrencySymbol } from "../../../../../Utils/Number2Currency";
+import Number2Currency, { CurrencySymbol } from "../../../../../Utils/Number2Currency";
 import Swal from "sweetalert2";
 
 const CardItemRainstar = ({
@@ -153,14 +153,14 @@ const CardItemRainstar = ({
                             originalPrice > itemPrice && (
                                 <div className="text-[10px] font-bold text-neutral-dark/30 line-through tracking-wider mb-1">
                                     {CurrencySymbol()}{" "}
-                                    {Number(
+                                    {Number2Currency(
                                         originalPrice * item?.quantity,
-                                    ).toFixed(2)}
+                                    )}
                                 </div>
                             )}
                         <div className="font-black text-2xl tracking-tighter text-neutral-dark">
                             {CurrencySymbol()}{" "}
-                            {Number(itemPrice * item?.quantity).toFixed(2)}
+                            {Number2Currency(itemPrice * item?.quantity)}
                         </div>
                     </div>
 

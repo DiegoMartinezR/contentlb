@@ -13,9 +13,11 @@ class TaxHelper
      * 
      * @param array $details Colección de items con 'id', 'type' (item/combo), 'quantity'
      * @param string|null $packagingId ID del empaque seleccionado
+     * @param float $shipping Costo de envío
+     * @param float $discount Total de descuentos aplicados
      * @return array breakdown con subtotal, igv, percepcion, empaque y total
      */
-    public static function calculate(array $details, $packagingId = null)
+    public static function calculate(array $details, $packagingId = null, $shipping = 0, $discount = 0)
     {
         $breakdown = [
             'subtotal' => 0,
@@ -84,12 +86,22 @@ class TaxHelper
             }
         }
 
-        // 2. Calcular IGV - Lógica Inclusiva
-        // Obtener la tasa desde la configuración general (correlative: igv_checkout)
-        $igvRate = floatval(\App\Models\General::get('igv_checkout')) ?: 18;
+        // 2. Calcular IGV - Lógica Inclusiva o Agregada sobre el total luego de descuentos y envío
+        $igvGeneral = \App\Models\General::get('igv_checkout');
+        $igvRate = ($igvGeneral !== null && $igvGeneral !== '') ? floatval($igvGeneral) : 18;
+        $igvType = \App\Models\General::get('igv_type') ?: 'included';
         
-        // El precio ya incluye IGV, por lo que lo desglosamos: IGV = Total - (Total / (1 + Rate/100))
-        $breakdown['igv_amount'] = $breakdown['taxable_amount'] - ($breakdown['taxable_amount'] / (1 + ($igvRate / 100)));
+        $taxableAmount = max(0, $breakdown['taxable_amount'] - floatval($discount)) + floatval($shipping);
+
+        if ($igvRate <= 0) {
+            $breakdown['igv_amount'] = 0;
+        } elseif ($igvType === 'added') {
+            // Modalidad Exclusiva: Precios sin IGV, se calcula sobre el total luego de descuentos y envío
+            $breakdown['igv_amount'] = $taxableAmount * ($igvRate / 100);
+        } else {
+            // Modalidad Inclusiva: Precios ya incluyen IGV, se desglosa del total luego de descuentos y envío
+            $breakdown['igv_amount'] = $taxableAmount - ($taxableAmount / (1 + ($igvRate / 100)));
+        }
 
         // 3. Calcular Percepción
         // Solo si la base de percepción supera S/ 100
@@ -107,8 +119,9 @@ class TaxHelper
         }
 
         // 5. Total Final
-        // El total ya incluye el IGV (subtotal es la suma de precios brutos)
-        $breakdown['total'] = $breakdown['subtotal'] + $breakdown['perception_amount'] + $breakdown['packaging_amount'];
+        $addedIgv = ($igvRate > 0 && $igvType === 'added') ? $breakdown['igv_amount'] : 0;
+        $netSubtotal = max(0, $breakdown['subtotal'] - floatval($discount));
+        $breakdown['total'] = $netSubtotal + $addedIgv + floatval($shipping) + $breakdown['perception_amount'] + $breakdown['packaging_amount'];
 
         return $breakdown;
     }

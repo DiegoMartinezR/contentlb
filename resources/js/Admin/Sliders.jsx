@@ -17,7 +17,35 @@ import Fillable from "../Utils/Fillable";
 
 const slidersRest = new SlidersRest();
 
-const Sliders = () => {
+const formatDateTimeForInput = (dateValue) => {
+    if (!dateValue) return "";
+    if (typeof dateValue === "string") {
+        if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(dateValue) && !dateValue.endsWith("Z") && !/[+-]\d{2}:\d{2}$/.test(dateValue)) {
+            return dateValue.replace(" ", "T").slice(0, 16);
+        }
+    }
+    const d = new Date(dateValue);
+    if (isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const formatDateTimeForDisplay = (dateValue) => {
+    if (!dateValue) return "";
+    const normalized = typeof dateValue === "string" ? dateValue.replace(" ", "T") : dateValue;
+    const d = new Date(normalized);
+    if (isNaN(d.getTime())) return String(dateValue);
+    return d.toLocaleString("es-PE", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+    });
+};
+
+const Sliders = ({ tags = [] }) => {
     const gridRef = useRef();
     const modalRef = useRef();
 
@@ -37,6 +65,9 @@ const Sliders = () => {
     const titleColorRef = useRef();
     const descriptionColorRef = useRef();
     const durationRef = useRef();
+    const tagIdRef = useRef();
+    const startDateRef = useRef();
+    const endDateRef = useRef();
 
     const [isEditing, setIsEditing] = useState(false);
     const [activeTab, setActiveTab] = useState("image");
@@ -55,6 +86,68 @@ const Sliders = () => {
     const [contentAlign, setContentAlign] = useState("center");
     const [verticalAlign, setVerticalAlign] = useState("middle");
     const [contentWidth, setContentWidth] = useState("max-w-4xl");
+    const [selectedTagId, setSelectedTagId] = useState("");
+    const [hasSchedule, setHasSchedule] = useState(false);
+    const [unlinkingCampaign, setUnlinkingCampaign] = useState(false);
+
+    const handleUnlinkCampaign = async () => {
+        const sliderId = idRef.current?.value;
+
+        if (!sliderId) {
+            if (tagIdRef.current) tagIdRef.current.value = "";
+            if (startDateRef.current) startDateRef.current.value = "";
+            if (endDateRef.current) endDateRef.current.value = "";
+            setSelectedTagId("");
+            setHasSchedule(false);
+            return;
+        }
+
+        const { isConfirmed } = await Swal.fire({
+            title: "¿Desvincular de campaña?",
+            text: "Se quitará la campaña y las fechas programadas para que este slider se muestre de forma permanente.",
+            icon: "question",
+            showCancelButton: true,
+            confirmButtonColor: "#171717",
+            cancelButtonColor: "#6c757d",
+            confirmButtonText: "Sí, mostrar permanentemente",
+            cancelButtonText: "Cancelar",
+            reverseButtons: true,
+        });
+
+        if (!isConfirmed) return;
+
+        setUnlinkingCampaign(true);
+        try {
+            const formData = new FormData();
+            formData.append("id", sliderId);
+            formData.append("tag_id", "");
+            formData.append("start_date", "");
+            formData.append("end_date", "");
+
+            const result = await slidersRest.save(formData);
+            if (!result) return;
+
+            if (tagIdRef.current) tagIdRef.current.value = "";
+            if (startDateRef.current) startDateRef.current.value = "";
+            if (endDateRef.current) endDateRef.current.value = "";
+            setSelectedTagId("");
+            setHasSchedule(false);
+
+            $(gridRef.current).dxDataGrid("instance").refresh();
+
+            Swal.fire({
+                toast: true,
+                position: "bottom-end",
+                icon: "success",
+                title: "Campaña desvinculada. El slider ahora es permanente.",
+                showConfirmButton: false,
+                timer: 2500,
+                timerProgressBar: true,
+            });
+        } finally {
+            setUnlinkingCampaign(false);
+        }
+    };
 
     const onModalOpen = (data) => {
         if (data?.id) setIsEditing(true);
@@ -148,6 +241,29 @@ const Sliders = () => {
         setIsSeo(data?.is_seo === true || data?.is_seo === 1);
         setSeoH1(data?.seo_h1 ?? "");
 
+        // Programación y vinculación a Campaña / Tag (siempre sincronizado con las fechas vivas del Tag si tiene campaña)
+        const linkedTag =
+            data?.tag ||
+            (data?.tag_id
+                ? tags.find((t) => String(t.id) === String(data.tag_id))
+                : null);
+        const effectiveStart = linkedTag ? linkedTag.start_date : data?.start_date;
+        const effectiveEnd = linkedTag ? linkedTag.end_date : data?.end_date;
+
+        const nextTagId = data?.tag_id ? String(data.tag_id) : "";
+        setSelectedTagId(nextTagId);
+        setHasSchedule(Boolean(effectiveStart || effectiveEnd));
+
+        if (tagIdRef.current) {
+            tagIdRef.current.value = nextTagId;
+        }
+        if (startDateRef.current) {
+            startDateRef.current.value = formatDateTimeForInput(effectiveStart);
+        }
+        if (endDateRef.current) {
+            endDateRef.current.value = formatDateTimeForInput(effectiveEnd);
+        }
+
         $(modalRef.current).modal("show");
     };
 
@@ -212,6 +328,17 @@ const Sliders = () => {
         }
         if (Fillable.has("sliders", "seo_h1")) {
             request.seo_h1 = isSeo ? seoH1 : "";
+        }
+
+        // Campaña / Programación
+        if (tagIdRef.current) {
+            request.tag_id = tagIdRef.current.value || "";
+        }
+        if (startDateRef.current) {
+            request.start_date = startDateRef.current.value || "";
+        }
+        if (endDateRef.current) {
+            request.end_date = endDateRef.current.value || "";
         }
 
         // Media fields
@@ -501,6 +628,39 @@ const Sliders = () => {
                         },
                     },
                     {
+                        caption: "Campaña / Programación",
+                        width: "195px",
+                        allowFiltering: false,
+                        cellTemplate: (container, { data }) => {
+                            $(container).empty();
+                            const linkedTag = data?.tag || (data?.tag_id ? tags.find((t) => String(t.id) === String(data.tag_id)) : null);
+                            const effectiveStart = linkedTag ? linkedTag.start_date : data?.start_date;
+                            const effectiveEnd = linkedTag ? linkedTag.end_date : data?.end_date;
+                            const hasDates = Boolean(effectiveStart || effectiveEnd);
+
+                            const content = (
+                                <div style={{ fontSize: "11px", lineHeight: "1.35" }}>
+                                    {linkedTag ? (
+                                        <div className="badge bg-primary text-wrap mb-1 d-inline-flex align-items-center gap-1">
+                                            <i className="fa fa-tag"></i> {linkedTag.name}
+                                        </div>
+                                    ) : (
+                                        <span className="text-muted d-block">Sin campaña</span>
+                                    )}
+                                    {hasDates ? (
+                                        <div className="text-muted small">
+                                            {effectiveStart && <div>📅 {formatDateTimeForDisplay(effectiveStart)}</div>}
+                                            {effectiveEnd && <div>🏁 {formatDateTimeForDisplay(effectiveEnd)}</div>}
+                                        </div>
+                                    ) : (
+                                        <span className="badge bg-light text-dark border">Permanente</span>
+                                    )}
+                                </div>
+                            );
+                            ReactAppend(container, content);
+                        },
+                    },
+                    {
                         dataField: "visible",
                         caption: "Visible",
                         dataType: "boolean",
@@ -651,6 +811,15 @@ const Sliders = () => {
                                     onClick={() => setActiveFormTab("config")}
                                 >
                                     Configuración
+                                </a>
+                            </li>
+                            <li className="nav-item">
+                                <a
+                                    href="#form-tab-campaign"
+                                    className={`nav-link ${activeFormTab === "campaign" ? "active" : ""}`}
+                                    onClick={() => setActiveFormTab("campaign")}
+                                >
+                                    <i className="fa fa-tag me-1"></i> Campaña
                                 </a>
                             </li>
                         </ul>
@@ -1407,6 +1576,162 @@ const Sliders = () => {
                                     required
                                 />
                             )}
+                        </div>
+                    </div>
+
+                    {/* Campaign Tab */}
+                    <div
+                        className={`col-12 ${activeFormTab !== "campaign" ? "d-none" : ""}`}
+                    >
+                        <div className="card border border-light shadow-none bg-light-subtle rounded-3 p-3 mb-3">
+                            <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                <div className="d-flex align-items-center gap-2">
+                                    <i className="fa fa-info-circle text-primary fs-5"></i>
+                                    <h6 className="mb-0 text-primary fw-bold">
+                                        Sincronización con Campañas y Horarios
+                                    </h6>
+                                </div>
+                                {selectedTagId ? (
+                                    <span className="badge bg-primary">
+                                        <i className="fa fa-sync-alt me-1"></i>
+                                        Sincronizado con campaña
+                                    </span>
+                                ) : !hasSchedule ? (
+                                    <span className="badge bg-success">
+                                        <i className="fa fa-infinity me-1"></i>
+                                        Visible permanentemente
+                                    </span>
+                                ) : null}
+                            </div>
+                            <p className="text-muted small mb-0">
+                                Vincule este slide a una <strong>Campaña / Etiqueta (Tag)</strong> para sincronizar su visibilidad y fechas automáticamente en tiempo real, o defina fechas y horas específicas de inicio y fin. Si no se especifican fechas ni campaña, el slide se mostrará de forma permanente.
+                            </p>
+                        </div>
+
+                        {(selectedTagId || hasSchedule) && (
+                            <div className="alert alert-warning d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 py-2 px-3 mb-3">
+                                <div className="small">
+                                    <i className="fa fa-unlink me-1"></i>
+                                    ¿Deseas quitar la programación y mostrar este slider siempre?
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleUnlinkCampaign}
+                                    disabled={unlinkingCampaign}
+                                    className="btn btn-sm btn-danger fw-semibold text-nowrap"
+                                >
+                                    {unlinkingCampaign ? (
+                                        <>
+                                            <i className="fa fa-spinner fa-spin me-1"></i>
+                                            Desvinculando...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <i className="fa fa-unlink me-1"></i>
+                                            Desvincular de campaña y mostrar permanentemente
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        )}
+
+                        <div className="form-group mb-3">
+                            <label className="form-label fw-bold">
+                                <i className="fa fa-tag me-1 text-primary"></i>
+                                Vincular a Campaña / Etiqueta (Tag)
+                            </label>
+                            <select
+                                ref={tagIdRef}
+                                className="form-select"
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSelectedTagId(val);
+                                    const selectedTag = tags.find((t) => String(t.id) === String(val));
+                                    if (selectedTag) {
+                                        const startVal = formatDateTimeForInput(selectedTag.start_date);
+                                        const endVal = formatDateTimeForInput(selectedTag.end_date);
+                                        if (startDateRef.current) startDateRef.current.value = startVal;
+                                        if (endDateRef.current) endDateRef.current.value = endVal;
+                                        setHasSchedule(Boolean(startVal || endVal));
+                                    } else {
+                                        if (startDateRef.current) startDateRef.current.value = "";
+                                        if (endDateRef.current) endDateRef.current.value = "";
+                                        setHasSchedule(false);
+                                    }
+                                }}
+                            >
+                                <option value="">-- Ninguna (Slider General / Sin campaña) --</option>
+                                {tags.map((tag) => (
+                                    <option key={tag.id} value={tag.id}>
+                                        {tag.name} {tag.start_date || tag.end_date ? `(${tag.start_date ? formatDateTimeForDisplay(tag.start_date) : 'Inicio'} - ${tag.end_date ? formatDateTimeForDisplay(tag.end_date) : 'Sin fin'})` : '(Permanente)'}
+                                    </option>
+                                ))}
+                            </select>
+                            <small className="text-muted d-block mt-1">
+                                {selectedTagId
+                                    ? "Las fechas y horas se sincronizan automáticamente con esta campaña. Si actualizas el horario en /admin/tags, este slider se actualizará al instante."
+                                    : "Al seleccionar una campaña, el slide solo se mostrará en la tienda mientras dicha campaña esté activa en fecha y hora."}
+                            </small>
+                        </div>
+
+                        <div className="row">
+                            <div className="col-md-6">
+                                <div className="form-group mb-3">
+                                    <label className="form-label fw-bold">
+                                        <i className="fa fa-play-circle me-1 text-success"></i>
+                                        Fecha y Hora de Inicio
+                                    </label>
+                                    <input
+                                        ref={startDateRef}
+                                        type="datetime-local"
+                                        readOnly={Boolean(selectedTagId)}
+                                        onChange={() =>
+                                            setHasSchedule(
+                                                Boolean(
+                                                    startDateRef.current?.value ||
+                                                        endDateRef.current?.value
+                                                )
+                                            )
+                                        }
+                                        className={`form-control ${selectedTagId ? "bg-light text-muted" : ""}`}
+                                        placeholder="Opcional: Fecha y hora de inicio"
+                                    />
+                                    <small className="text-muted">
+                                        {selectedTagId
+                                            ? "Controlado automáticamente por la campaña vinculada"
+                                            : "Dejar vacío si no requiere fecha de inicio fija"}
+                                    </small>
+                                </div>
+                            </div>
+
+                            <div className="col-md-6">
+                                <div className="form-group mb-3">
+                                    <label className="form-label fw-bold">
+                                        <i className="fa fa-stop-circle me-1 text-danger"></i>
+                                        Fecha y Hora de Fin
+                                    </label>
+                                    <input
+                                        ref={endDateRef}
+                                        type="datetime-local"
+                                        readOnly={Boolean(selectedTagId)}
+                                        onChange={() =>
+                                            setHasSchedule(
+                                                Boolean(
+                                                    startDateRef.current?.value ||
+                                                        endDateRef.current?.value
+                                                )
+                                            )
+                                        }
+                                        className={`form-control ${selectedTagId ? "bg-light text-muted" : ""}`}
+                                        placeholder="Opcional: Fecha y hora de fin"
+                                    />
+                                    <small className="text-muted">
+                                        {selectedTagId
+                                            ? "Controlado automáticamente por la campaña vinculada"
+                                            : "Dejar vacío si no requiere fecha de expiración fija"}
+                                    </small>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

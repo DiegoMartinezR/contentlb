@@ -29,7 +29,10 @@ class UnifiedItemExport implements FromCollection, WithHeadings, WithMapping, Wi
             'store',
             'tags',
             'specifications',
-            'images'
+            'images',
+            'badges',
+            'amenities',
+            'attributes'
         ])->get();
     }
 
@@ -47,6 +50,7 @@ class UnifiedItemExport implements FromCollection, WithHeadings, WithMapping, Wi
             'Subcategoría',
             'Marca',
             'Color',
+            'Codigo color',
             'Talla',
             'Precio',
             'Descuento',
@@ -63,6 +67,11 @@ class UnifiedItemExport implements FromCollection, WithHeadings, WithMapping, Wi
             'Promociones',
             'Especificaciones principales (separadas por coma)',
             'Especificaciones adicionales (separadas por coma y dos puntos)',
+            'Badges',
+            'Cualidades',
+            'Atributos',
+            'Valores',
+            'Tipos de atributos',
         ];
     }
 
@@ -81,6 +90,9 @@ class UnifiedItemExport implements FromCollection, WithHeadings, WithMapping, Wi
                 $item->subcategory->name ?? '',
                 $item->brand->name ?? '',
                 $item->color ?? '',
+                ($item->color_type === 'double' && $item->color_hex && $item->color_hex_secondary)
+                    ? "{$item->color_hex} > {$item->color_hex_secondary}"
+                    : ($item->color_hex ?? ''),
                 $item->size ?? '',
                 $item->price ?? 0,
                 $item->discount ?? 0,
@@ -97,6 +109,11 @@ class UnifiedItemExport implements FromCollection, WithHeadings, WithMapping, Wi
                 $this->getPromotions($item),
                 $this->getMainSpecifications($item),
                 $this->getGeneralSpecifications($item),
+                $item->badges->pluck('name')->implode(', '),
+                $item->amenities->pluck('name')->implode(', '),
+                $item->attributes->pluck('name')->implode(', '),
+                $item->attributes->map(fn($a) => $a->pivot->value ?? '')->implode(', '),
+                $item->attributes->pluck('type')->implode(', '),
             ];
         } catch (\Exception $e) {
             Log::error("Error exportando item {$item->id}: " . $e->getMessage());

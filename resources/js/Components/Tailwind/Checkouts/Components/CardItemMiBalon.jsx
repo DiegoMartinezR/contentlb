@@ -4,7 +4,7 @@ import { Minus, Plus, Trash2, Package } from "lucide-react";
 import AnimatedGiftBox from "./AnimatedGiftBox";
 import { CurrencySymbol, default as Number2Currency } from "../../../../Utils/Number2Currency";
 
-const CardItemMiBalon = ({ setCart, hasPromotion, onPromotionClick, categorias, index = 0, ...item }) => {
+const CardItemMiBalon = ({ setCart, hasPromotion, onPromotionClick, categorias, index = 0, discountData, ...item }) => {
 
     const category = categorias?.find(cat => cat.id === item?.category_id);
     const isCombo = item.type === 'combo';
@@ -54,9 +54,24 @@ const CardItemMiBalon = ({ setCart, hasPromotion, onPromotionClick, categorias, 
         );
     }
 
-    // Calcular precio correcto según tipo
-    const itemPrice = isCombo ? (item.final_price || item.price) : item.final_price;
-    const originalPrice = item.price;
+    // Calcular precio correcto según tipo y descuentos por regla
+    const dData = discountData || item.discountData;
+    const hasRuleDiscount = Boolean(dData?.has_rule_discount);
+    const itemPrice = isCombo ? (item.final_price || item.price) : (item.final_price || item.price);
+    const originalPrice = item.price || item.final_price;
+    const origUnitPrice = hasRuleDiscount
+        ? (dData.original_unit_price || originalPrice)
+        : originalPrice;
+    const effectivePrice = hasRuleDiscount
+        ? dData.discounted_unit_price
+        : itemPrice;
+    const qty = item?.quantity || 1;
+    const totalOrigLine = hasRuleDiscount && dData?.original_line_price !== undefined
+        ? Number(dData.original_line_price)
+        : origUnitPrice * qty;
+    const totalEffectiveLine = hasRuleDiscount && dData?.discounted_line_price !== undefined
+        ? Number(dData.discounted_line_price)
+        : effectivePrice * qty;
 
     return (
         <motion.div
@@ -151,19 +166,51 @@ const CardItemMiBalon = ({ setCart, hasPromotion, onPromotionClick, categorias, 
                 <div className="flex flex-row md:flex-col justify-between items-center md:items-end gap-4 mt-2 md:mt-0 flex-shrink-0">
 
                     <div className="text-left md:text-right">
-                        {/* Mostrar descuento */}
-                        {((isCombo && item.discount > 0) || (!isCombo && item?.discount > 0 && originalPrice > itemPrice)) && (
-                            <div className="text-xs text-neutral-light line-through font-medium">
-                                {CurrencySymbol()} {Number2Currency(originalPrice * item?.quantity)}
-                            </div>
-                        )}
-                        <div className="font-bold text-xl md:text-2xl text-neutral-dark">
-                            {CurrencySymbol()} {Number2Currency(itemPrice * item?.quantity)}
-                        </div>
-                        {isCombo && item.discount > 0 && (
-                            <div className="inline-block mt-1 px-2 py-0.5 bg-red-100 text-red-600 text-[10px] font-bold rounded-full uppercase tracking-wider">
-                                -{item.discount_percent}% OFF
-                            </div>
+                        {hasRuleDiscount ? (
+                            <>
+                                {(dData?.discount_percentage > 0 || effectivePrice < origUnitPrice || effectivePrice <= 0) && (
+                                    <div className="text-xs text-neutral-light line-through font-medium">
+                                        {CurrencySymbol()} {Number2Currency(totalOrigLine)}
+                                    </div>
+                                )}
+                                <div className={`font-bold text-xl md:text-2xl ${(dData?.discount_percentage > 0 || effectivePrice <= 0) ? 'text-primary' : 'text-neutral-dark'}`}>
+                                    {CurrencySymbol()} {Number2Currency(totalEffectiveLine)}
+                                </div>
+                                {(dData?.discount_percentage > 0 || effectivePrice <= 0) && (
+                                    <div className="inline-block mt-1 px-2 py-0.5 bg-emerald-100 text-emerald-700 text-[10px] font-bold rounded-full uppercase tracking-wider">
+                                        {dData.discount_percentage >= 100 || effectivePrice <= 0
+                                            ? 'GRATIS'
+                                            : `-${dData.discount_percentage}% ${
+                                                dData.discount_rule_type === 'buy_x_get_y'
+                                                    ? (dData.is_qualifying_paid_item ? 'OFF' : 'Promo')
+                                                    : dData.discount_rule_type === 'bundle_discount'
+                                                    ? 'Paquete'
+                                                    : dData.discount_rule_type === 'tiered_discount'
+                                                    ? 'Escalonado'
+                                                    : dData.discount_rule_type === 'cart_discount'
+                                                    ? 'Carrito'
+                                                    : 'OFF'
+                                              }`}
+                                    </div>
+                                )}
+                            </>
+                        ) : (
+                            <>
+                                {/* Mostrar descuento */}
+                                {((isCombo && item.discount > 0) || (!isCombo && item?.discount > 0 && originalPrice > itemPrice)) && (
+                                    <div className="text-xs text-neutral-light line-through font-medium">
+                                        {CurrencySymbol()} {Number2Currency(originalPrice * item?.quantity)}
+                                    </div>
+                                )}
+                                <div className="font-bold text-xl md:text-2xl text-neutral-dark">
+                                    {CurrencySymbol()} {Number2Currency(itemPrice * item?.quantity)}
+                                </div>
+                                {isCombo && item.discount > 0 && (
+                                    <div className="inline-block mt-1 px-2 py-0.5 bg-red-100 text-red-600 text-[10px] font-bold rounded-full uppercase tracking-wider">
+                                        -{item.discount_percent}% OFF
+                                    </div>
+                                )}
+                            </>
                         )}
                     </div>
 

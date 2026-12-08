@@ -21,6 +21,9 @@ import {
     Sparkles,
 } from "lucide-react";
 import ItemsRest from "../../../Actions/ItemsRest";
+import CommentsRest from "../../../Actions/CommentsRest";
+import WishlistHelper from "../../../Utils/WishlistHelper";
+import RecentlyViewedHelper from "../../../Utils/RecentlyViewedHelper";
 import Swal from "sweetalert2";
 import { motion, AnimatePresence } from "framer-motion";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -29,8 +32,9 @@ import "swiper/css";
 import "swiper/css/navigation";
 import "swiper/css/pagination";
 import { CurrencySymbol } from "../../../Utils/Number2Currency";
+import { getActiveCurrency, resolveItemPrices } from "../../../Utils/PriceHelper";
 import General from "../../../Utils/General";
-import CartModalRainstar from "../Components/CartModalRainstar";
+import CartModalSelector from "../Components/CartModalSelector";
 import CardProductCrossSellLarBis from "../Products/Components/CardProductCrossSellLarBis";
 
 /**
@@ -66,44 +70,175 @@ const formatPrice = (val) => {
  *    - Módulo Cross-Sell "Filtros & Accesorios" con tarjetas, insignias, calificaciones y carrusel
  *    - Acordeones interactivos: "Características del producto", "Envíos y devoluciones", "Descargar ficha técnica"
  */
-const getColorCss = (colorStr) => {
-    if (!colorStr) return "#e5e7eb";
-    const c = String(colorStr).trim().toLowerCase();
-    if (c.startsWith("#") || c.startsWith("rgb")) return colorStr;
-    const map = {
+// Clean string from null / undefined / whitespace
+const cleanStr = (val) => {
+    if (!val || typeof val !== "string") return null;
+    const s = val.trim();
+    if (s === "" || s === "null" || s === "undefined" || s === "none") return null;
+    return s;
+};
+
+// Check if string is a valid hex or CSS color
+const cleanHex = (val) => {
+    const s = cleanStr(val);
+    if (!s) return null;
+    if (s.startsWith("#") || s.startsWith("rgb") || s.startsWith("hsl")) return s;
+    if (/^[0-9A-Fa-f]{3,8}$/.test(s)) return "#" + s;
+    return null;
+};
+
+// Map color names to valid hex colors
+const getColorHex = (colorValue) => {
+    const s = cleanStr(colorValue);
+    if (!s) return "#CCCCCC";
+    if (s.startsWith("#") || s.startsWith("rgb") || s.startsWith("hsl")) return s;
+    if (/^[0-9A-Fa-f]{3,8}$/.test(s)) return "#" + s;
+
+    const colorMap = {
         blanco: "#FFFFFF",
         white: "#FFFFFF",
-        negro: "#171717",
-        black: "#171717",
+        negro: "#222222",
+        black: "#222222",
+        charcoal: "#333333",
+        grafito: "#374151",
+        carbon: "#2B2B2B",
+        carbón: "#2B2B2B",
         gris: "#9CA3AF",
         gray: "#9CA3AF",
-        "gris claro": "#D1D5DB",
-        "gris oscuro": "#4B5563",
-        rojo: "#EF4444",
-        red: "#EF4444",
-        azul: "#3B82F6",
-        blue: "#3B82F6",
-        verde: "#10B981",
-        green: "#10B981",
-        amarillo: "#F59E0B",
-        yellow: "#F59E0B",
-        dorado: "#D4AF37",
-        gold: "#D4AF37",
+        grey: "#9CA3AF",
         plata: "#E5E7EB",
         silver: "#E5E7EB",
-        marron: "#78350F",
-        cafe: "#78350F",
-        brown: "#78350F",
-        beige: "#F5F5DC",
-        naranja: "#F97316",
-        orange: "#F97316",
+        azul: "#2563EB",
+        blue: "#2563EB",
+        navy: "#1E3A8A",
+        marino: "#1E3A8A",
+        celeste: "#38BDF8",
+        cyan: "#06B6D4",
+        turquesa: "#14B8A6",
+        teal: "#0D9488",
+        rojo: "#EF4444",
+        red: "#EF4444",
+        granate: "#831843",
+        bordo: "#881337",
+        burdeos: "#881337",
+        vino: "#722F37",
+        verde: "#10B981",
+        green: "#10B981",
+        oliva: "#65A30D",
+        olive: "#65A30D",
+        lima: "#84CC16",
+        lime: "#84CC16",
+        esmeralda: "#059669",
+        amarillo: "#FBBF24",
+        yellow: "#FBBF24",
+        mostaza: "#D97706",
+        dorado: "#D97706",
+        gold: "#D97706",
+        oro: "#D97706",
+        rosa: "#EC4899",
+        pink: "#EC4899",
+        fucsia: "#D946EF",
         morado: "#8B5CF6",
         purple: "#8B5CF6",
-        rosa: "#EC4899",
-        rosado: "#EC4899",
-        pink: "#EC4899",
+        violeta: "#7C3AED",
+        lila: "#C084FC",
+        lavanda: "#E9D5FF",
+        cafe: "#78350F",
+        café: "#78350F",
+        marron: "#78350F",
+        marrón: "#78350F",
+        brown: "#78350F",
+        chocolate: "#451A03",
+        madera: "#A16207",
+        roble: "#92400E",
+        nogal: "#5C3D2E",
+        cedro: "#8B4513",
+        naranja: "#F97316",
+        orange: "#F97316",
+        coral: "#FB7185",
+        salmon: "#FA8072",
+        salmón: "#FA8072",
+        durazno: "#FDBA74",
+        peach: "#FDBA74",
+        beige: "#F5F5DC",
+        crema: "#FFFDD0",
+        creme: "#FFFDD0",
+        cream: "#FFFDD0",
+        marfil: "#FFFFF0",
+        ivory: "#FFFFF0",
+        hueso: "#F5F5F0",
+        arena: "#D2B48C",
+        sand: "#D2B48C",
+        taupe: "#8B8589",
+        pebble: "#B2BEB5",
+        "warm pebble": "#C5BAAF",
+        kaki: "#C3B091",
+        khaki: "#C3B091",
+        bronce: "#CD7F32",
+        bronze: "#CD7F32",
+        cobre: "#B87333",
+        copper: "#B87333",
     };
-    return map[c] || c;
+
+    const lower = s.toLowerCase();
+    if (colorMap[lower]) return colorMap[lower];
+
+    for (const [key, hex] of Object.entries(colorMap)) {
+        if (lower.includes(key)) {
+            return hex;
+        }
+    }
+
+    return "#888888";
+};
+
+// Helper to get swatch styling: single color, double color (split 50/50), or texture image
+const getSwatchStyle = (item) => {
+    if (!item) return { backgroundColor: "#CCCCCC" };
+
+    const hex1 = cleanHex(item.color_hex);
+    const hex2 = cleanHex(item.color_hex_secondary);
+    const rawTexture = cleanStr(item.texture);
+
+    const isTexture = item.color_type === "texture" || (!hex1 && rawTexture);
+    const isDouble = item.color_type === "double" || (hex1 && hex2);
+
+    // 1. Textura
+    if (isTexture && rawTexture) {
+        const textureUrl =
+            rawTexture.startsWith("http") || rawTexture.startsWith("/") || rawTexture.startsWith("data:")
+                ? rawTexture
+                : `/storage/images/item/${rawTexture}`;
+        return {
+            backgroundImage: `url("${textureUrl}")`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+            backgroundRepeat: "no-repeat",
+            backgroundColor: "#E5E7EB",
+        };
+    }
+
+    // 2. Bicolor (2 colores: mitad de un color y mitad de otro)
+    if (isDouble) {
+        const col1 = hex1 || getColorHex(item.color) || "#222222";
+        const col2 = hex2 || "#FFFFFF";
+        return {
+            background: `linear-gradient(135deg, ${col1} 50%, ${col2} 50%)`,
+        };
+    }
+
+    // 3. Monocolor (1 solo color)
+    if (hex1) {
+        return {
+            backgroundColor: hex1,
+        };
+    }
+
+    // Fallback: color legado (nombre mapeado o hexadecimal en item.color)
+    const fallbackHex = getColorHex(item.color);
+    return {
+        backgroundColor: fallbackHex,
+    };
 };
 
 const ProductDetailLarbis = ({
@@ -119,6 +254,7 @@ const ProductDetailLarbis = ({
     ...rest
 }) => {
     const itemsRest = new ItemsRest();
+    const commentsRest = new CommentsRest();
 
     // Estados de variantes y producto activo
     const [selectedVariant, setSelectedVariant] = useState(item);
@@ -136,20 +272,67 @@ const ProductDetailLarbis = ({
     const [relationsItems, setRelationsItems] = useState([]);
 
     // Estados para Reseñas dinámicas
-    const [reviewStats, setReviewStats] = useState({
-        averageScore: "5.0",
-        totalReviews: 0,
+    const [reviewStats, setReviewStats] = useState(() => {
+        const itemComments = Array.isArray(item?.comments)
+            ? item.comments.filter((c) => (c.status === true || c.status === 1) && !c.archived)
+            : [];
+        const count = itemComments.length;
+        if (count > 0) {
+            const avg = (
+                itemComments.reduce((acc, c) => acc + (Number(c.rating) || 0), 0) / count
+            ).toFixed(1);
+            return { averageScore: avg, totalReviews: count };
+        }
+        if (item?.average_rating || item?.rating) {
+            const r = parseFloat(item?.average_rating ?? item?.rating) || 0;
+            const c = parseInt(item?.reviews_count ?? item?.comments_count) || (r > 0 ? 1 : 0);
+            return { averageScore: r > 0 ? r.toFixed(1) : "0", totalReviews: c };
+        }
+        return {
+            averageScore: "0",
+            totalReviews: 0,
+        };
     });
+
+    // Registrar producto como visto recientemente en el cliente (localStorage)
+    useEffect(() => {
+        const prod = selectedVariant || item;
+        if (prod && (prod.id || prod.slug)) {
+            RecentlyViewedHelper.addProduct(prod);
+        }
+    }, [selectedVariant?.id, item?.id]);
 
     useEffect(() => {
         const handleStats = (e) => {
             if (e?.detail) {
-                setReviewStats(e.detail);
+                setReviewStats({
+                    averageScore: e.detail.averageScore ?? "0",
+                    totalReviews: e.detail.totalReviews ?? 0,
+                });
             }
         };
         window.addEventListener("product-review-stats-loaded", handleStats);
+
+        // Consultar directamente a la API de comentarios para garantizar datos en tiempo real
+        const targetId = selectedVariant?.id || item?.id;
+        if (targetId) {
+            commentsRest
+                .byItem(targetId)
+                .then((res) => {
+                    if (res) {
+                        const total = res.totalReviews || 0;
+                        const avg = total > 0 ? (res.averageScore || "0") : "0";
+                        setReviewStats({
+                            averageScore: avg,
+                            totalReviews: total,
+                        });
+                    }
+                })
+                .catch(() => {});
+        }
+
         return () => window.removeEventListener("product-review-stats-loaded", handleStats);
-    }, []);
+    }, [selectedVariant?.id, item?.id]);
 
     const scrollToReviews = (openModal = false) => {
         const findTarget = () =>
@@ -255,6 +438,8 @@ const ProductDetailLarbis = ({
     const resolvedPrice = currentVariant?.price ?? masterProduct?.price ?? item?.price ?? 0;
     const resolvedDiscount = currentVariant?.discount ?? masterProduct?.discount ?? item?.discount ?? 0;
     const resolvedFinalPrice = currentVariant?.final_price ?? masterProduct?.final_price ?? item?.final_price ?? 0;
+    const resolvedPriceUsd = currentVariant?.price_usd ?? masterProduct?.price_usd ?? item?.price_usd ?? null;
+    const resolvedFinalPriceUsd = currentVariant?.final_price_usd ?? masterProduct?.final_price_usd ?? item?.final_price_usd ?? null;
 
     // Nombre / Título: si la variante tiene nombre, usarlo; sino, del master
     const resolvedName = currentVariant?.name || masterProduct?.name || item?.name;
@@ -268,6 +453,8 @@ const ProductDetailLarbis = ({
         price: resolvedPrice,
         discount: resolvedDiscount,
         final_price: resolvedFinalPrice,
+        price_usd: resolvedPriceUsd,
+        final_price_usd: resolvedFinalPriceUsd,
         description: resolvedDescription,
         summary: resolvedSummary,
         specifications: resolvedSpecifications,
@@ -326,41 +513,56 @@ const ProductDetailLarbis = ({
         return () => window.removeEventListener("popstate", handlePopState);
     }, [variantsForSelectedGroup]);
 
-    // Lógica de descuento
-    const hasDiscount =
-        Number(currentProduct?.price) > Number(currentProduct?.final_price) &&
-        Number(currentProduct?.final_price) > 0;
-
-    // Sincronizar favoritos
+    // Moneda activa (PEN / USD)
+    const [activeCurrency, setActiveCurrency] = useState(() => getActiveCurrency());
     useEffect(() => {
-        if (favorites && Array.isArray(favorites) && currentProduct?.id) {
-            setIsFavorite(favorites.some((fav) => (fav?.id || fav) === currentProduct.id));
-        }
-    }, [favorites, currentProduct?.id]);
+        const handleCurrencyChange = (e) => {
+            if (e?.detail?.currency) {
+                setActiveCurrency(e.detail.currency);
+            }
+        };
+        window.addEventListener("currency-changed", handleCurrencyChange);
+        return () => window.removeEventListener("currency-changed", handleCurrencyChange);
+    }, []);
 
-    const toggleFavorite = () => {
-        const nextState = !isFavorite;
-        setIsFavorite(nextState);
+    // Lógica de precios y descuento según moneda activa
+    const currentPricing = resolveItemPrices(currentProduct, activeCurrency);
+    const hasDiscount = currentPricing.hasDiscount;
+
+    // Sincronizar favoritos con WishlistHelper (persistencia en BD para usuario autenticado)
+    useEffect(() => {
+        const targetId = String(currentProduct?.id || item?.id || "");
+        if (!targetId) return;
+
+        setIsFavorite(WishlistHelper.isInWishlist(targetId));
+        if (WishlistHelper.isAuthenticated()) {
+            WishlistHelper.loadWishlist().then(() => {
+                setIsFavorite(WishlistHelper.isInWishlist(targetId));
+            });
+        }
+
+        const handleWishlistUpdated = (e) => {
+            const updatedId = e?.detail?.productId ? String(e.detail.productId) : null;
+            if (updatedId && updatedId === targetId) {
+                setIsFavorite(Boolean(e.detail.added));
+            } else if (e?.detail?.wishlist) {
+                setIsFavorite(WishlistHelper.isInWishlist(targetId));
+            }
+        };
+
+        window.addEventListener("wishlist-updated", handleWishlistUpdated);
+        return () => window.removeEventListener("wishlist-updated", handleWishlistUpdated);
+    }, [currentProduct?.id, item?.id]);
+
+    const toggleFavorite = async () => {
+        const target = currentProduct || item;
+        const added = await WishlistHelper.toggleWishlist(target);
+        setIsFavorite(Boolean(added));
 
         if (setFavorites) {
-            if (nextState) {
-                setFavorites([...(favorites || []), currentProduct]);
-            } else {
-                setFavorites((favorites || []).filter((f) => (f?.id || f) !== currentProduct.id));
-            }
+            const currentWishlist = WishlistHelper.getWishlist();
+            setFavorites(currentWishlist);
         }
-
-        Swal.fire({
-            toast: true,
-            position: "bottom-end",
-            icon: nextState ? "success" : "info",
-            title: nextState
-                ? "Añadido a tu lista de deseos"
-                : "Eliminado de tu lista de deseos",
-            showConfirmButton: false,
-            timer: 2000,
-            timerProgressBar: true,
-        });
     };
 
     // Control de stock y cantidad
@@ -541,10 +743,26 @@ const ProductDetailLarbis = ({
 
         const newCart = structuredClone(cart);
         const index = newCart.findIndex((x) => x.id === productToAdd?.id);
+        const payload = {
+            ...productToAdd,
+            original_price: productToAdd.original_price ?? productToAdd.price,
+            original_final_price: productToAdd.original_final_price ?? productToAdd.final_price,
+            original_discount: productToAdd.original_discount ?? productToAdd.discount,
+            price: productToAdd.original_price ?? productToAdd.price,
+            discount: productToAdd.original_discount ?? productToAdd.discount,
+            final_price: productToAdd.original_final_price ?? productToAdd.final_price,
+            price_usd: productToAdd.price_usd,
+            final_price_usd: productToAdd.final_price_usd,
+            currency: activeCurrency,
+        };
         if (index === -1) {
-            newCart.push({ ...productToAdd, quantity: qty });
+            newCart.push({ ...payload, quantity: qty });
         } else {
-            newCart[index].quantity += qty;
+            newCart[index] = {
+                ...newCart[index],
+                ...payload,
+                quantity: Number(newCart[index].quantity || 0) + qty,
+            };
         }
 
         setCart(newCart);
@@ -707,7 +925,7 @@ const ProductDetailLarbis = ({
                             </div>
 
                             {/* Contenedor de Imagen Principal (Forma cuadrada aspect-square) */}
-                            <div className="relative flex-1 w-full bg-white border border-neutral-200/90 rounded-2xl flex items-center justify-center p-6 sm:p-8 md:p-10 lg:p-12 overflow-hidden group aspect-square">
+                            <div className="relative flex-1 w-full bg-white rounded-2xl flex items-center justify-center overflow-hidden group aspect-square">
                                 <AnimatePresence mode="wait">
                                     <motion.div
                                         key={activeImageIndex}
@@ -785,8 +1003,10 @@ const ProductDetailLarbis = ({
                                     >
                                         <div className="flex items-center text-[#F5B800]">
                                             {[1, 2, 3, 4, 5].map((starIdx) => {
-                                                const score = parseFloat(reviewStats.averageScore) || 5;
-                                                const isFilled = starIdx <= Math.round(score);
+                                                const score = parseFloat(reviewStats.averageScore) || 0;
+                                                const total = parseInt(reviewStats.totalReviews) || 0;
+                                                const isUnrated = total === 0 || score === 0;
+                                                const isFilled = !isUnrated && starIdx <= Math.round(score);
                                                 return (
                                                     <Star
                                                         key={starIdx}
@@ -800,7 +1020,7 @@ const ProductDetailLarbis = ({
                                             })}
                                         </div>
                                         <span className="text-xs font-semibold text-neutral-700 ml-1 group-hover:text-[#222222]">
-                                            {reviewStats.averageScore} ({reviewStats.totalReviews})
+                                            {parseInt(reviewStats.totalReviews) > 0 ? reviewStats.averageScore : 0} ({reviewStats.totalReviews || 0})
                                         </span>
                                     </button>
                                     <span className="text-neutral-300 mx-1">·</span>
@@ -851,20 +1071,31 @@ const ProductDetailLarbis = ({
                         {/* Selector de Color Dinámico */}
                         {(() => {
                             const colorVariants = variantsForSelectedGroup.filter(
-                                (v) => v.color && String(v.color).trim().length > 0
+                                (v) =>
+                                    (v.color && String(v.color).trim().length > 0) ||
+                                    v.color_hex ||
+                                    v.texture
                             );
                             const hasColors =
                                 colorVariants.length > 0 ||
-                                (currentProduct?.color && String(currentProduct.color).trim().length > 0);
+                                (currentProduct?.color && String(currentProduct.color).trim().length > 0) ||
+                                currentProduct?.color_hex ||
+                                currentProduct?.texture;
                             if (!hasColors) return null;
 
-                            // Deduplicar por color para no repetir opciones idénticas
+                            // Deduplicar por color / swatch para no repetir opciones idénticas
                             const seenColors = new Set();
                             const uniqueColorVariants = [];
                             colorVariants.forEach((v) => {
-                                const colKey = String(v.color).trim().toLowerCase();
-                                if (!seenColors.has(colKey)) {
-                                    seenColors.add(colKey);
+                                const colKey =
+                                    v.color_type === "texture"
+                                        ? `texture-${v.texture || v.color || v.id}`
+                                        : v.color_type === "double"
+                                        ? `double-${v.color_hex}-${v.color_hex_secondary}`
+                                        : `single-${v.color_hex || v.color || v.id}`;
+                                const cleanKey = String(colKey).trim().toLowerCase();
+                                if (!seenColors.has(cleanKey)) {
+                                    seenColors.add(cleanKey);
                                     uniqueColorVariants.push(v);
                                 }
                             });
@@ -893,24 +1124,24 @@ const ProductDetailLarbis = ({
                                                     v.color &&
                                                     String(activeColorName).trim().toLowerCase() ===
                                                         String(v.color).trim().toLowerCase());
-                                            const cssColor = getColorCss(v.color);
+                                            const swatchStyle = getSwatchStyle(v);
 
                                             return (
                                                 <button
                                                     key={v.id || v.color}
                                                     type="button"
                                                     onClick={() => handleSelectVariant(v)}
-                                                    title={v.color}
-                                                    aria-label={`Color ${v.color}`}
-                                                    className={`w-7 h-7 rounded-full p-0.5 transition-all duration-150 flex items-center justify-center cursor-pointer ${
+                                                    title={v.color || "Color"}
+                                                    aria-label={`Color ${v.color || ""}`}
+                                                    className={`relative w-6 h-6 sm:w-7 sm:h-7 rounded-full transition-all duration-200 cursor-pointer flex items-center justify-center ${
                                                         isSelected
-                                                            ? "ring-2 ring-[#222222] ring-offset-2 scale-105 shadow-xs"
-                                                            : "ring-1 ring-neutral-300 hover:ring-neutral-500 hover:scale-105"
+                                                            ? "ring-1 ring-offset-1 ring-neutral-900 scale-110 shadow-xs"
+                                                            : "opacity-85 hover:opacity-100 hover:scale-105"
                                                     }`}
                                                 >
                                                     <span
-                                                        className="w-full h-full rounded-full border border-neutral-300 block shadow-2xs"
-                                                        style={{ backgroundColor: cssColor }}
+                                                        className="w-full h-full rounded-full border border-neutral-300 block shadow-2xs overflow-hidden"
+                                                        style={swatchStyle}
                                                     />
                                                 </button>
                                             );
@@ -953,11 +1184,11 @@ const ProductDetailLarbis = ({
                         {/* Precios */}
                         <div className="flex items-center gap-3 pt-2 font-['Epilogue',sans-serif]">
                             <span className="text-2xl sm:text-3xl font-bold text-[#222222] tracking-tight leading-none">
-                                {CurrencySymbol()} {formatPrice(currentProduct?.final_price || currentProduct?.price)}
+                                {CurrencySymbol(activeCurrency)} {formatPrice(currentPricing.finalPrice || currentPricing.price)}
                             </span>
                             {hasDiscount && (
                                 <span className="text-2xl sm:text-3xl text-neutral-400 line-through font-semibold leading-none">
-                                    {CurrencySymbol()} {formatPrice(currentProduct?.price)}
+                                    {CurrencySymbol(activeCurrency)} {formatPrice(currentPricing.price)}
                                 </span>
                             )}
                         </div>
@@ -1257,13 +1488,15 @@ const ProductDetailLarbis = ({
                 </article>
             </div>
 
-            {/* Modal de Carrito */}
-            <CartModalRainstar
+            {/* Modal de Carrito - Dinámico según configuración */}
+            <CartModalSelector
+                type_modal_cart="CartModalRainstar"
                 modalOpen={modalOpen}
                 setModalOpen={setModalOpen}
                 item={currentProduct}
                 cart={cart}
                 setCart={setCart}
+                data={data}
             />
         </main>
     );

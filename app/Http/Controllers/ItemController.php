@@ -109,7 +109,7 @@ class ItemController extends BasicController
 
             // Obtener todas las variantes incluyendo el producto actual
             $allVariants = Item::where('name', $product->name)
-                ->select(['id', 'slug', 'name', 'color', 'texture', 'image', 'final_price'])
+                ->select(['id', 'slug', 'name', 'color', 'color_type', 'color_hex', 'color_hex_secondary', 'texture', 'image', 'final_price'])
                 ->get();
 
             // Agrupar por color y quedarse con la primera de cada grupo
@@ -195,8 +195,7 @@ class ItemController extends BasicController
 
     public function setPaginationInstance(Request $request, string $model)
     {
-        //dump('[STEP 1] setPaginationInstance INICIO', $request->all());
-        //dump('[STEP 2] Antes de armar query base');
+        Tag::detachExpiredCampaignsProducts();
         $query = $model::select(['items.*'])
             ->distinct() // Agregar DISTINCT para evitar duplicados por múltiples tags
             ->with(['collection', 'category', 'subcategory', 'brand', 'store', 'tags', 'amenities', 'badge', 'badges'])
@@ -210,6 +209,11 @@ class ItemController extends BasicController
             ->where('items.status', true)
             ->where('items.visible', true)
             ->where('items.review_status', 'approved');
+
+        // Excluir productos con campañas programadas en etiquetas que hayan expirado o no estén activas
+        if (method_exists($model, 'scopeWithoutExpiredCampaignTags')) {
+            $query->withoutExpiredCampaignTags();
+        }
 
 
 
@@ -453,58 +457,59 @@ class ItemController extends BasicController
             }
             $filterSequence = $request->input('filterSequence', []);
             $selectedBrands = $request->input('brand_id', []);
-            $selectedCategories = $request->input('category_id', []);
-            $selectedSubcategories = $request->input('subcategory_id', []);
             $selectedCollections = $request->input('collection_id', []);
             $selectedStores = $request->input('store_id', []);
             $selectedTags = []; // Inicializar array para tags seleccionados
             $selectedAmenities = []; // Inicializar array para amenidades seleccionadas
 
-            // Extraer filtros del filtro complejo si no hay filtros directos
-            if ((empty($selectedBrands) && empty($selectedCategories) && empty($selectedSubcategories) && empty($selectedCollections) && empty($selectedStores)) && $request->filter) {
+            // Extraer categorías y subcategorías de manera robusta desde request directo y filtros DevExtreme
+            $selectedCategories = $this->extractCategoryFilters($request);
+            if ($request->has('category_slug') && !empty($request->category_slug)) {
+                $selectedCategories[] = $request->category_slug;
+            }
+            $selectedCategories = array_values(array_unique(array_filter($selectedCategories)));
+
+            $selectedSubcategories = $this->extractSubcategoryFilters($request);
+            if ($request->has('subcategory_slug') && !empty($request->subcategory_slug)) {
+                $selectedSubcategories[] = $request->subcategory_slug;
+            }
+            $selectedSubcategories = array_values(array_unique(array_filter($selectedSubcategories)));
+
+            // Extraer filtros del filtro complejo si no hay filtros directos (para marcas, tiendas, colecciones, tags, etc.)
+            if ($request->filter && is_array($request->filter)) {
                 $filter = $request->filter;
-                if (is_array($filter)) {
-                    foreach ($filter as $f1) {
-                        if (is_array($f1)) {
-                            // Manejar tanto formato plano como anidado
-                            foreach ($f1 as $f2) {
-                                if (is_array($f2) && count($f2) >= 3) {
-                                    // Manejar tanto brand.id como brand.slug
-                                    if (($f2[0] === 'brand.slug' || $f2[0] === 'brand.id') && $f2[1] === '=') {
-                                        $selectedBrands[] = $f2[2];
-                                    } elseif (($f2[0] === 'category.slug' || $f2[0] === 'category.id') && $f2[1] === '=') {
-                                        $selectedCategories[] = $f2[2];
-                                    } elseif (($f2[0] === 'subcategory.slug' || $f2[0] === 'subcategory.id') && $f2[1] === '=') {
-                                        $selectedSubcategories[] = $f2[2];
-                                    } elseif (($f2[0] === 'collection.slug' || $f2[0] === 'collection.id') && $f2[1] === '=') {
-                                        $selectedCollections[] = $f2[2];
-                                    } elseif (($f2[0] === 'store.slug' || $f2[0] === 'store.id') && $f2[1] === '=') {
-                                        $selectedStores[] = $f2[2];
-                                    } elseif ($f2[0] === 'item_tag.tag_id' && $f2[1] === '=') {
-                                        $selectedTags[] = $f2[2];
-                                    } elseif ($f2[0] === 'item_amenity.amenity_id' && $f2[1] === '=') {
-                                        $selectedAmenities[] = $f2[2];
-                                    }
+                foreach ($filter as $f1) {
+                    if (is_array($f1)) {
+                        // Manejar tanto formato plano como anidado
+                        foreach ($f1 as $f2) {
+                            if (is_array($f2) && count($f2) >= 3) {
+                                // Manejar tanto brand.id como brand.slug
+                                if (($f2[0] === 'brand.slug' || $f2[0] === 'brand.id') && $f2[1] === '=') {
+                                    $selectedBrands[] = $f2[2];
+                                } elseif (($f2[0] === 'collection.slug' || $f2[0] === 'collection.id') && $f2[1] === '=') {
+                                    $selectedCollections[] = $f2[2];
+                                } elseif (($f2[0] === 'store.slug' || $f2[0] === 'store.id') && $f2[1] === '=') {
+                                    $selectedStores[] = $f2[2];
+                                } elseif ($f2[0] === 'item_tag.tag_id' && $f2[1] === '=') {
+                                    $selectedTags[] = $f2[2];
+                                } elseif ($f2[0] === 'item_amenity.amenity_id' && $f2[1] === '=') {
+                                    $selectedAmenities[] = $f2[2];
                                 }
                             }
-                            // También manejar formato plano directo
-                            if (count($f1) >= 3) {
-                                // Manejar tanto brand.id como brand.slug
-                                if (($f1[0] === 'brand.slug' || $f1[0] === 'brand.id') && $f1[1] === '=') {
-                                    $selectedBrands[] = $f1[2];
-                                } elseif (($f1[0] === 'category.slug' || $f1[0] === 'category.id') && $f1[1] === '=') {
-                                    $selectedCategories[] = $f1[2];
-                                } elseif (($f1[0] === 'subcategory.slug' || $f1[0] === 'subcategory.id') && $f1[1] === '=') {
-                                    $selectedSubcategories[] = $f1[2];
-                                } elseif (($f1[0] === 'collection.slug' || $f1[0] === 'collection.id') && $f1[1] === '=') {
-                                    $selectedCollections[] = $f1[2];
-                                } elseif (($f1[0] === 'store.slug' || $f1[0] === 'store.id') && $f1[1] === '=') {
-                                    $selectedStores[] = $f1[2];
-                                } elseif ($f1[0] === 'item_tag.tag_id' && $f1[1] === '=') {
-                                    $selectedTags[] = $f1[2];
-                                } elseif ($f1[0] === 'item_amenity.amenity_id' && $f1[1] === '=') {
-                                    $selectedAmenities[] = $f1[2];
-                                }
+                        }
+                        // También manejar formato plano directo
+                        if (count($f1) >= 3) {
+                            // Manejar tanto brand.id como brand.slug
+                            if (($f1[0] === 'brand.slug' || $f1[0] === 'brand.id') && $f1[1] === '=') {
+                                $selectedBrands[] = $f1[2];
+                            } elseif (($f1[0] === 'collection.slug' || $f1[0] === 'collection.id') && $f1[1] === '=') {
+                                $selectedCollections[] = $f1[2];
+                            } elseif (($f1[0] === 'store.slug' || $f1[0] === 'store.id') && $f1[1] === '=') {
+                                $selectedStores[] = $f1[2];
+                            } elseif ($f1[0] === 'item_tag.tag_id' && $f1[1] === '=') {
+                                $selectedTags[] = $f1[2];
+                            } elseif ($f1[0] === 'item_amenity.amenity_id' && $f1[1] === '=') {
+                                $selectedAmenities[] = $f1[2];
                             }
                         }
                     }
@@ -512,23 +517,38 @@ class ItemController extends BasicController
             }
 
             // Variables para manejar la lógica de subcategoría seleccionada
-            $selectedSubcategoryInfo = null;
             $parentCategoryIds = [];
 
             // Si hay subcategoría seleccionada, obtener información de la categoría padre
             if (!empty($selectedSubcategories)) {
-                $subcategorySlug = $selectedSubcategories[0]; // Tomar la primera subcategoría
+                foreach ($selectedSubcategories as $subcategorySlug) {
+                    $selectedSubcategoryInfo = (is_numeric($subcategorySlug) || \Illuminate\Support\Str::isUuid($subcategorySlug))
+                        ? SubCategory::with('categories')->find($subcategorySlug)
+                        : SubCategory::with('categories')->where('slug', $subcategorySlug)->first();
 
-                // Buscar la subcategoría por slug o ID
-                if ($subcategorySlug) {
-                    $selectedSubcategoryInfo = SubCategory::with('categories')->find($subcategorySlug);
-                } else {
-                    $selectedSubcategoryInfo = SubCategory::with('categories')->where('slug', $subcategorySlug)->first();
-                }
+                    if (!$selectedSubcategoryInfo) {
+                        $selectedSubcategoryInfo = SubCategory::with('categories')->where('slug', $subcategorySlug)->first();
+                    }
 
-                if ($selectedSubcategoryInfo && $selectedSubcategoryInfo->categories->count() > 0) {
-                    $parentCategoryIds = $selectedSubcategoryInfo->categories->pluck('id')->toArray();
+                    if ($selectedSubcategoryInfo && $selectedSubcategoryInfo->categories && $selectedSubcategoryInfo->categories->count() > 0) {
+                        $parentCategoryIds = array_merge($parentCategoryIds, $selectedSubcategoryInfo->categories->pluck('id')->toArray());
+                    }
                 }
+                $parentCategoryIds = array_values(array_unique($parentCategoryIds));
+            }
+
+            // Resolver IDs de categoría seleccionadas globalmente para usar en marcas y atributos
+            $categoryIds = [];
+            if (!empty($selectedCategories)) {
+                foreach ($selectedCategories as $categoryValue) {
+                    if (\Illuminate\Support\Str::isUuid($categoryValue) || is_numeric($categoryValue)) {
+                        $categoryIds[] = $categoryValue;
+                    } else {
+                        $cat = Category::where('slug', $categoryValue)->first();
+                        if ($cat) $categoryIds[] = $cat->id;
+                    }
+                }
+                $categoryIds = array_values(array_unique($categoryIds));
             }
 
             // IMPORTANTE: Usar siempre originalBuilder para los filtros, nunca builder con paginación
@@ -577,15 +597,6 @@ class ItemController extends BasicController
                 // Esto incluye el caso donde ya hay una marca seleccionada (category + brand),
                 // permitiendo que el usuario vea otras marcas disponibles en esa categoría.
                 $brandBuilder = clone $originalBuilder;
-                $categoryIds = [];
-                foreach ($selectedCategories as $categoryValue) {
-                    if (\Illuminate\Support\Str::isUuid($categoryValue) || is_numeric($categoryValue)) {
-                        $categoryIds[] = $categoryValue;
-                    } else {
-                        $cat = Category::where('slug', $categoryValue)->first();
-                        if ($cat) $categoryIds[] = $cat->id;
-                    }
-                }
                 if (!empty($categoryIds)) {
                     $brandBuilder->whereIn('items.category_id', $categoryIds);
                 }
@@ -656,6 +667,12 @@ class ItemController extends BasicController
                     ->where('status', true)
                     ->where('visible', true)
                     ->get();
+            } elseif (($request->boolean('is_category_route') || !empty($request->category_slug)) && !empty($categoryIds)) {
+                // Si estamos en la ruta de una categoría específica, solo mostrar esa categoría
+                $categories = Category::whereIn('id', $categoryIds)
+                    ->where('status', true)
+                    ->where('visible', true)
+                    ->get();
             } elseif (!empty($selectedBrands) || !empty($selectedStores)) {
                 // Si hay marcas o tiendas seleccionadas, SIEMPRE filtrar categorías por esas marcas/tiendas.
                 // Incluye el caso donde ya hay categoría seleccionada (category + brand),
@@ -711,7 +728,7 @@ class ItemController extends BasicController
                 $subcatBuilder = clone $originalBuilder;
 
                 // Obtener todas las subcategorías de las categorías padre
-                $siblingSubcategoryIds = SubCategory::whereHas('categories', function($q) use($parentCategoryIds) {
+                $siblingSubcategoryIds = SubCategory::whereHas('categories', function ($q) use ($parentCategoryIds) {
                     $q->whereIn('categories.id', $parentCategoryIds);
                 })
                     ->where('status', true)
@@ -720,8 +737,21 @@ class ItemController extends BasicController
                     ->toArray();
 
                 if (!empty($siblingSubcategoryIds)) {
-                    $subcatBuilder->whereIn('subcategory_id', $siblingSubcategoryIds);
-                    $subcategories = Item::getForeign($subcatBuilder, SubCategory::class, 'subcategory_id');
+                    $subcatBuilder->where(function ($q) use ($siblingSubcategoryIds) {
+                        $q->whereIn('items.subcategory_id', $siblingSubcategoryIds)
+                            ->orWhereIn('items.id', function ($sq) use ($siblingSubcategoryIds) {
+                                $sq->select('item_id')->from('item_sub_category')->whereIn('subcategory_id', $siblingSubcategoryIds);
+                            });
+                    });
+                    $primarySubs = Item::getForeign($subcatBuilder, SubCategory::class, 'subcategory_id');
+                    $subcatItemIds = (clone $subcatBuilder)->select('items.id');
+                    $secondarySubs = SubCategory::whereIn('id', function ($sq) use ($subcatItemIds) {
+                        $sq->select('subcategory_id')->from('item_sub_category')->whereIn('item_id', $subcatItemIds);
+                    })
+                        ->where('status', true)
+                        ->where('visible', true)
+                        ->get();
+                    $subcategories = $primarySubs->concat($secondarySubs)->unique('id')->values();
                 } else {
                     $subcategories = collect([]);
                 }
@@ -779,7 +809,12 @@ class ItemController extends BasicController
                         }
                     }
                     if (!empty($categoryIds)) {
-                        $subcatBuilder->whereIn('category_id', $categoryIds);
+                        $subcatBuilder->where(function ($q) use ($categoryIds) {
+                            $q->whereIn('items.category_id', $categoryIds)
+                                ->orWhereIn('items.id', function ($sq) use ($categoryIds) {
+                                    $sq->select('item_id')->from('category_item')->whereIn('category_id', $categoryIds);
+                                });
+                        });
                     }
                 }
 
@@ -801,13 +836,36 @@ class ItemController extends BasicController
                     }
                 }
 
-                $subcategories = Item::getForeign($subcatBuilder, SubCategory::class, 'subcategory_id');
+                $primarySubs = Item::getForeign($subcatBuilder, SubCategory::class, 'subcategory_id');
+                $subcatItemIds = (clone $subcatBuilder)->select('items.id');
+                $secondarySubs = SubCategory::whereIn('id', function ($sq) use ($subcatItemIds) {
+                    $sq->select('subcategory_id')->from('item_sub_category')->whereIn('item_id', $subcatItemIds);
+                })
+                    ->where('status', true)
+                    ->where('visible', true)
+                    ->get();
+                $subcategories = $primarySubs->concat($secondarySubs)->unique('id')->values();
             } else {
-                $subcategories = Item::getForeign($i4subcategory, SubCategory::class, 'subcategory_id');
+                $primarySubs = Item::getForeign($i4subcategory, SubCategory::class, 'subcategory_id');
+                $subcatItemIds = (clone $i4subcategory)->select('items.id');
+                $secondarySubs = SubCategory::whereIn('id', function ($sq) use ($subcatItemIds) {
+                    $sq->select('subcategory_id')->from('item_sub_category')->whereIn('item_id', $subcatItemIds);
+                })
+                    ->where('status', true)
+                    ->where('visible', true)
+                    ->get();
+                $subcategories = $primarySubs->concat($secondarySubs)->unique('id')->values();
             }
 
-            // 5. TAGS: usar originalBuilder (independientes por ahora)
+            // 5. TAGS: usar originalBuilder (independientes por ahora) y filtrar solo tags activos y vigentes
             $tags = Item::getForeignMany($originalBuilder, ItemTag::class, Tag::class, 'tag_id');
+            $nowSummary = \Carbon\Carbon::now();
+            $tags = $tags->filter(function ($tag) use ($nowSummary) {
+                if (!$tag->status || !$tag->visible) return false;
+                if ($tag->start_date && \Carbon\Carbon::parse($tag->start_date)->isFuture()) return false;
+                if ($tag->end_date && \Carbon\Carbon::parse($tag->end_date)->isPast()) return false;
+                return true;
+            })->values();
 
             // 6. AMENITIES: obtener amenidades que tienen items visibles
             try {
@@ -830,7 +888,325 @@ class ItemController extends BasicController
                     ->get();
             }
 
+            // 7. ATTRIBUTES: obtener atributos activos con sus valores únicos para el catálogo (optimizado y filtrado por categoría/filtros)
+            try {
+                $attrQuery = DB::table('item_attribute')
+                    ->join('attributes', 'attributes.id', '=', 'item_attribute.attribute_id')
+                    ->join('items', 'items.id', '=', 'item_attribute.item_id')
+                    ->where('attributes.status', true)
+                    ->where('attributes.visible', true)
+                    ->where('items.status', true)
+                    ->where('items.visible', true)
+                    ->where('items.review_status', 'approved')
+                    ->whereNotNull('item_attribute.value')
+                    ->where('item_attribute.value', '<>', '');
+
+                // Filtrar dinámicamente atributos según la categoría o subcategoría activa (híbrido: principal o secundaria)
+                if (!empty($categoryIds)) {
+                    $attrQuery->where(function ($q) use ($categoryIds) {
+                        $q->whereIn('items.category_id', $categoryIds)
+                            ->orWhereIn('items.id', function ($sq) use ($categoryIds) {
+                                $sq->select('item_id')->from('category_item')->whereIn('category_id', $categoryIds);
+                            });
+                    });
+                } elseif (!empty($parentCategoryIds)) {
+                    $attrQuery->where(function ($q) use ($parentCategoryIds) {
+                        $q->whereIn('items.category_id', $parentCategoryIds)
+                            ->orWhereIn('items.id', function ($sq) use ($parentCategoryIds) {
+                                $sq->select('item_id')->from('category_item')->whereIn('category_id', $parentCategoryIds);
+                            });
+                    });
+                }
+
+                if (!empty($selectedSubcategories)) {
+                    $subcatIds = [];
+                    foreach ($selectedSubcategories as $sc) {
+                        if (\Illuminate\Support\Str::isUuid($sc) || is_numeric($sc)) {
+                            $subcatIds[] = $sc;
+                        } else {
+                            $scModel = SubCategory::where('slug', $sc)->first();
+                            if ($scModel) $subcatIds[] = $scModel->id;
+                        }
+                    }
+                    if (!empty($subcatIds)) {
+                        $attrQuery->where(function ($q) use ($subcatIds) {
+                            $q->whereIn('items.subcategory_id', $subcatIds)
+                                ->orWhereIn('items.id', function ($sq) use ($subcatIds) {
+                                    $sq->select('item_id')->from('item_sub_category')->whereIn('subcategory_id', $subcatIds);
+                                });
+                        });
+                    }
+                }
+
+                if (!empty($selectedBrands)) {
+                    $brandIds = [];
+                    foreach ($selectedBrands as $bv) {
+                        if (\Illuminate\Support\Str::isUuid($bv) || is_numeric($bv)) {
+                            $brandIds[] = $bv;
+                        } else {
+                            $bModel = Brand::where('slug', $bv)->first();
+                            if ($bModel) $brandIds[] = $bModel->id;
+                        }
+                    }
+                    if (!empty($brandIds)) {
+                        $attrQuery->whereIn('items.brand_id', $brandIds);
+                    }
+                }
+
+                if (!empty($selectedTags)) {
+                    $attrQuery->whereIn('items.id', function ($q) use ($selectedTags) {
+                        $q->select('item_id')->from('item_tags')->whereIn('tag_id', $selectedTags);
+                    });
+                }
+
+                $rows = $attrQuery->select([
+                    'attributes.id',
+                    'attributes.name',
+                    'attributes.slug',
+                    'attributes.type',
+                    'attributes.unit',
+                    'attributes.order_index',
+                    'item_attribute.value'
+                ])
+                    ->distinct()
+                    ->orderBy('attributes.order_index', 'ASC')
+                    ->orderBy('attributes.name', 'ASC')
+                    ->get();
+
+                // Consultar configuraciones personalizadas de atributos y rangos por categoría si aplica
+                $targetCatIds = !empty($categoryIds) ? $categoryIds : $parentCategoryIds;
+                $catConfigs = !empty($targetCatIds)
+                    ? DB::table('category_attribute')
+                    ->whereIn('category_id', $targetCatIds)
+                    ->get()
+                    ->keyBy('attribute_id')
+                    : collect([]);
+
+                // Si no hay categoría seleccionada (ej. vista general de la tienda), consultar configuración global de tienda
+                if (empty($targetCatIds)) {
+                    $globalGen = General::where('correlative', 'global_catalog_filters')->first();
+                    if ($globalGen && !empty($globalGen->description)) {
+                        $gData = is_array($globalGen->description) ? $globalGen->description : json_decode($globalGen->description, true);
+                        if (!empty($gData['attributes'])) {
+                            $catConfigs = collect($gData['attributes'])->map(function ($a) {
+                                return (object)[
+                                    'attribute_id' => $a['id'],
+                                    'order_index' => $a['order_index'] ?? 0,
+                                    'display_type' => $a['display_type'] ?? 'default',
+                                    'visible' => $a['visible'] ?? true,
+                                    'ranges' => $a['ranges'] ?? [],
+                                ];
+                            })->keyBy('attribute_id');
+                        }
+                    }
+                }
+
+                $groupedAttrs = [];
+                foreach ($rows as $row) {
+                    if (!isset($groupedAttrs[$row->id])) {
+                        $cfg = $catConfigs->get($row->id);
+                        $isAttrVisible = $cfg && isset($cfg->visible) ? boolval($cfg->visible) : true;
+                        if (!$isAttrVisible) {
+                            continue;
+                        }
+
+                        $displayType = $cfg ? $cfg->display_type : 'default';
+                        $attrRanges = [];
+                        if ($cfg && !empty($cfg->ranges)) {
+                            $attrRanges = is_string($cfg->ranges) ? json_decode($cfg->ranges, true) : $cfg->ranges;
+                        }
+
+                        $orderIndex = ($cfg && $cfg->order_index !== null && $cfg->order_index !== '')
+                            ? intval($cfg->order_index)
+                            : (intval($row->order_index) ?: 0);
+
+                        $groupedAttrs[$row->id] = (object)[
+                            'id' => $row->id,
+                            'name' => $row->name,
+                            'slug' => $row->slug,
+                            'type' => $row->type,
+                            'unit' => $row->unit,
+                            'order_index' => $orderIndex,
+                            'display_type' => $displayType,
+                            'ranges' => is_array($attrRanges) ? $attrRanges : [],
+                            'visible' => true,
+                            'values' => []
+                        ];
+                    }
+
+                    if (!isset($groupedAttrs[$row->id])) {
+                        continue;
+                    }
+
+                    $rawVal = trim((string)$row->value);
+                    if ($rawVal !== '') {
+                        // Dividir valores múltiples si el producto tiene más de un valor (ej. "Rojo - Azul", "Interior, Exterior")
+                        $tokens = preg_split('/\s+-\s+|,\s*|;\s*|\s+\/\s+|\r?\n/', $rawVal);
+                        foreach ($tokens as $token) {
+                            $tVal = trim($token);
+                            if ($tVal !== '' && !in_array($tVal, $groupedAttrs[$row->id]->values)) {
+                                $groupedAttrs[$row->id]->values[] = $tVal;
+                            }
+                        }
+                    }
+                }
+
+                // Ordenar naturalmente los valores de cada atributo
+                foreach ($groupedAttrs as $attrId => $attrObj) {
+                    if (!empty($attrObj->values)) {
+                        $allNumeric = true;
+                        foreach ($attrObj->values as $v) {
+                            if (!is_numeric($v)) {
+                                $allNumeric = false;
+                                break;
+                            }
+                        }
+                        if ($allNumeric) {
+                            usort($attrObj->values, fn($a, $b) => floatval($a) <=> floatval($b));
+                        } else {
+                            natcasesort($attrObj->values);
+                            $attrObj->values = array_values($attrObj->values);
+                        }
+                    }
+                }
+
+                $attributes = collect(array_values(array_filter($groupedAttrs, fn($a) => !empty($a->values))))->sortBy('order_index')->values();
+            } catch (\Throwable $e) {
+                Log::error('Error obteniendo attributes en setPaginationSummary: ' . $e->getMessage());
+                $attributes = collect([]);
+            }
+
+            // Calcular rango de precio (mínimo y máximo del producto con costo vigente de la categoría)
+            $priceQuery = clone $originalBuilder;
+            $priceQuery->getQuery()->limit = null;
+            $priceQuery->getQuery()->offset = null;
+            $priceQuery->getQuery()->orders = null;
+
+            $targetPriceCategoryIds = !empty($categoryIds) ? $categoryIds : $parentCategoryIds;
+            if (!empty($targetPriceCategoryIds)) {
+                $priceQuery->where(function ($q) use ($targetPriceCategoryIds) {
+                    $q->whereIn('items.category_id', $targetPriceCategoryIds)
+                        ->orWhereIn('items.id', function ($sq) use ($targetPriceCategoryIds) {
+                            $sq->select('item_id')->from('category_item')->whereIn('category_id', $targetPriceCategoryIds);
+                        });
+                });
+            }
+            $priceQuery->where('items.status', true)
+                ->where('items.visible', true)
+                ->where(function ($q) {
+                    $q->where('items.final_price', '>', 0)
+                        ->orWhere('items.price', '>', 0);
+                });
+
+            $priceField = DB::raw('COALESCE(NULLIF(items.final_price, 0), items.price)');
+            $rawMin = $priceQuery->min($priceField);
+            $rawMax = $priceQuery->max($priceField);
+
+            if ($rawMin !== null && $rawMax !== null) {
+                $catMinPrice = floor(floatval($rawMin));
+                $catMaxPrice = ceil(floatval($rawMax));
+                if ($catMinPrice === $catMaxPrice && $catMaxPrice > 0) {
+                    $catMinPrice = max(0, $catMinPrice - 1);
+                    $catMaxPrice = $catMaxPrice + 1;
+                }
+            } else {
+                $catMinPrice = 0;
+                $catMaxPrice = 0;
+            }
+
+            // Helper seguro para decodificar JSON recursivo / múltiple
+            $parseJsonSafe = function ($value) {
+                if (empty($value)) return [];
+                while (is_string($value)) {
+                    $decoded = json_decode($value, true);
+                    if (!is_array($decoded) && !is_object($decoded)) {
+                        break;
+                    }
+                    $value = $decoded;
+                }
+                return is_array($value) ? $value : [];
+            };
+
+            // Consultar configuración de precio: categoría específica vs tienda general
+            $isSpecificCategory = !empty($targetPriceCategoryIds);
+            $catPriceConfig = null;
+
+            if ($isSpecificCategory) {
+                // Categoría específica: buscar configuración propia de la categoría
+                $categoryModel = Category::find($targetPriceCategoryIds[0]);
+                if (!$categoryModel) {
+                    $categoryModel = Category::where('slug', $targetPriceCategoryIds[0])->first();
+                }
+                if ($categoryModel && !empty($categoryModel->price_filter)) {
+                    $catPriceConfig = $parseJsonSafe($categoryModel->price_filter);
+                }
+            } else {
+                // Tienda / Catálogo General: consultar configuración global de tienda
+                $globalGen = General::where('correlative', 'global_catalog_filters')->first();
+                if ($globalGen && !empty($globalGen->description)) {
+                    $gData = $parseJsonSafe($globalGen->description);
+                    if (!empty($gData['price_filter'])) {
+                        $catPriceConfig = $parseJsonSafe($gData['price_filter']);
+                    }
+                }
+            }
+
+            $rawCustomRanges = $catPriceConfig['ranges'] ?? [];
+            if (is_string($rawCustomRanges)) {
+                $rawCustomRanges = $parseJsonSafe($rawCustomRanges);
+            }
+            $validRanges = is_array($rawCustomRanges)
+                ? array_values(array_filter($rawCustomRanges, fn($r) => is_array($r) && (!empty($r['label']) || isset($r['min']) || isset($r['max']))))
+                : [];
+
+            $configuredDisplayType = $catPriceConfig['display_type'] ?? null;
+
+            if ($isSpecificCategory) {
+                // En una categoría específica:
+                // Solo muestra rangos personalizados si la categoría fue configurada explícitamente con display_type = 'ranges' y tiene rangos válidos propios.
+                // Si está configurada como 'slider' o no tiene rangos propios configurados, SIEMPRE se muestra como slider continuo.
+                if ($configuredDisplayType === 'ranges' && !empty($validRanges)) {
+                    $priceDisplayType = 'ranges';
+                    $customPriceRanges = $validRanges;
+                } else {
+                    $priceDisplayType = 'slider';
+                    $customPriceRanges = [];
+                }
+            } else {
+                // En la Tienda General:
+                if ($configuredDisplayType === 'slider') {
+                    $priceDisplayType = 'slider';
+                    $customPriceRanges = [];
+                } elseif (!empty($validRanges)) {
+                    $priceDisplayType = 'ranges';
+                    $customPriceRanges = $validRanges;
+                } else {
+                    $priceDisplayType = 'slider';
+                    $customPriceRanges = [];
+                }
+            }
+
+            $priceDiff = $catMaxPrice - $catMinPrice;
+            $priceStep = isset($catPriceConfig['step']) && is_numeric($catPriceConfig['step']) && floatval($catPriceConfig['step']) > 0
+                ? floatval($catPriceConfig['step'])
+                : ($priceDiff > 1000 ? 50 : ($priceDiff > 200 ? 10 : ($priceDiff > 50 ? 5 : 1)));
+            if ($priceDiff > 0 && $priceStep > $priceDiff) {
+                $priceStep = 1;
+            }
+
             return [
+                'filterVisibility' => [
+                    'show_category' => boolval($catPriceConfig['show_category'] ?? true),
+                    'show_subcategory' => boolval($catPriceConfig['show_subcategory'] ?? true),
+                    'show_price' => boolval($catPriceConfig['show_price'] ?? true),
+                ],
+                'priceRange' => [
+                    'min' => $catMinPrice,
+                    'max' => $catMaxPrice,
+                    'step' => $priceStep,
+                    'display_type' => $priceDisplayType,
+                    'ranges' => $customPriceRanges,
+                ],
                 'priceRanges' => $ranges,
                 'collections' => $collections,
                 'categories' => $categories,
@@ -838,7 +1214,8 @@ class ItemController extends BasicController
                 'brands' => $brands,
                 'stores' => $stores,
                 'tags' => $tags,
-                'amenities' => $amenities
+                'amenities' => $amenities,
+                'attributes' => $attributes
             ];
         } catch (\Throwable $th) {
             Log::error('Error en setPaginationSummary: ' . $th->getMessage() . ' - Line: ' . $th->getLine());
@@ -990,7 +1367,9 @@ class ItemController extends BasicController
             $relatedItems = collect();
 
             // ── Prioridad 1: Relaciones individuales manuales ──────────────────
-            $manualQuery = $product->manualRelated()->with(['brand', 'category']);
+            $manualQuery = $product->manualRelated()
+                ->withoutExpiredCampaignTags()
+                ->with(['brand', 'category']);
             if ($hasIsMaster) {
                 $manualQuery->where('items.is_master', $isMasterVal);
             }
@@ -1008,6 +1387,7 @@ class ItemController extends BasicController
                 if ($group) {
                     $groupQuery = $group->items()
                         ->where('items.id', '!=', $product->id)
+                        ->withoutExpiredCampaignTags()
                         ->with(['brand', 'category']);
                     if ($hasIsMaster) {
                         $groupQuery->where('items.is_master', $isMasterVal);
@@ -1021,6 +1401,7 @@ class ItemController extends BasicController
                 $query = Item::where('id', '!=', $product->id)
                     ->where('status', true)
                     ->where('visible', true)
+                    ->withoutExpiredCampaignTags()
                     ->with(['brand', 'category']);
 
                 if ($hasIsMaster) {
@@ -1099,6 +1480,7 @@ class ItemController extends BasicController
             $resultados = Item::select('items.*')
                 ->where('items.status', 1)
                 ->where('items.visible', 1)
+                ->withoutExpiredCampaignTags()
                 ->where('items.name', 'like', "%$query%")
                 ->whereIn('items.id', function ($subquery) {
                     $subquery->select(DB::raw('MIN(id)'))
@@ -1191,6 +1573,7 @@ class ItemController extends BasicController
                 })
                 ->where('items.status', true)
                 ->where('items.visible', true)
+                ->withoutExpiredCampaignTags()
                 ->groupBy('items.id')
                 ->having('total_sold', '>', 0)
                 ->orderBy('total_sold', 'DESC')
@@ -1219,6 +1602,7 @@ class ItemController extends BasicController
 
             $products = Item::where('status', true)
                 ->where('visible', true)
+                ->withoutExpiredCampaignTags()
                 ->where('views', '>', 0)
                 ->orderBy('views', 'DESC')
                 ->limit($limit)
@@ -1246,6 +1630,7 @@ class ItemController extends BasicController
 
             $products = Item::where('status', true)
                 ->where('visible', true)
+                ->withoutExpiredCampaignTags()
                 ->where('discount_percent', '>', 0)
                 ->orderBy('discount_percent', 'DESC')
                 ->limit($limit)
@@ -1292,18 +1677,199 @@ class ItemController extends BasicController
 
             if ($request->filter) {
                 $instance->where(function ($query) use ($request) {
-                    dxDataGrid::filter($query, $request->filter ?? [], false, $this->prefix4filter, [], []);
+                    dxDataGrid::filter($query, $request->filter ?? [], false, $this->prefix4filter, [], [
+                        'item_attribute.attribute_id',
+                        'item_attribute.value',
+                        'category.id',
+                        'category.slug',
+                        'category_id',
+                        'subcategory.id',
+                        'subcategory.slug',
+                        'subcategory_id',
+                        'item_tag.tag_id',
+                        'tag_id',
+                        'tag',
+                    ]);
                 });
             }
 
-            // Custom filter handling for tags
-            if ($request->tag_id) {
-                $tagIds = is_array($request->tag_id) ? $request->tag_id : [$request->tag_id];
-                $instance->whereIn('items.id', function ($query) use ($tagIds) {
-                    $query->select('item_id')
-                        ->from('item_tags')
-                        ->whereIn('tag_id', $tagIds);
-                });
+            // Custom hybrid filter handling for categories (principal o secundarias)
+            $selectedCategoryFilters = $this->extractCategoryFilters($request);
+            if (!empty($selectedCategoryFilters)) {
+                $catIds = [];
+                foreach ($selectedCategoryFilters as $val) {
+                    if (is_numeric($val) || \Illuminate\Support\Str::isUuid($val)) {
+                        $catIds[] = $val;
+                    } else {
+                        $c = Category::where('slug', $val)->first();
+                        if ($c) $catIds[] = $c->id;
+                    }
+                }
+                if (!empty($catIds)) {
+                    $instance->where(function ($q) use ($catIds) {
+                        $q->whereIn('items.category_id', $catIds)
+                            ->orWhereIn('items.id', function ($sq) use ($catIds) {
+                                $sq->select('item_id')->from('category_item')->whereIn('category_id', $catIds);
+                            });
+                    });
+                }
+            }
+
+            // Custom hybrid filter handling for subcategories (principal o secundarias)
+            $selectedSubcategoryFilters = $this->extractSubcategoryFilters($request);
+            if (!empty($selectedSubcategoryFilters)) {
+                $subcatIds = [];
+                foreach ($selectedSubcategoryFilters as $val) {
+                    if (is_numeric($val) || \Illuminate\Support\Str::isUuid($val)) {
+                        $subcatIds[] = $val;
+                    } else {
+                        $sc = SubCategory::where('slug', $val)->first();
+                        if ($sc) $subcatIds[] = $sc->id;
+                    }
+                }
+                if (!empty($subcatIds)) {
+                    $instance->where(function ($q) use ($subcatIds) {
+                        $q->whereIn('items.subcategory_id', $subcatIds)
+                            ->orWhereIn('items.id', function ($sq) use ($subcatIds) {
+                                $sq->select('item_id')->from('item_sub_category')->whereIn('subcategory_id', $subcatIds);
+                            });
+                    });
+                }
+            }
+
+            // Custom filter handling for attributes (subconsultas independientes para evitar colisiones de múltiples atributos)
+            $attributeFilters = $this->extractAttributeFilters($request);
+            if (!empty($attributeFilters)) {
+                foreach ($attributeFilters as $attrId => $values) {
+                    $uniqueValues = array_values(array_unique(array_filter($values, fn($v) => $v !== null && $v !== '')));
+                    if (!empty($uniqueValues)) {
+                        $instance->whereIn('items.id', function ($q) use ($attrId, $uniqueValues) {
+                            $q->select('item_id')
+                                ->from('item_attribute')
+                                ->where('attribute_id', $attrId)
+                                ->where(function ($subQ) use ($uniqueValues) {
+                                    foreach ($uniqueValues as $val) {
+                                        $subQ->orWhere(function ($matchQ) use ($val) {
+                                            $matchQ->where('value', '=', $val)
+                                                ->orWhere('value', 'LIKE', "{$val} - %")
+                                                ->orWhere('value', 'LIKE', "% - {$val}")
+                                                ->orWhere('value', 'LIKE', "% - {$val} - %")
+                                                ->orWhere('value', 'LIKE', "{$val},%")
+                                                ->orWhere('value', 'LIKE', "{$val}, %")
+                                                ->orWhere('value', 'LIKE', "%,{$val}")
+                                                ->orWhere('value', 'LIKE', "%, {$val}")
+                                                ->orWhere('value', 'LIKE', "%,{$val},%")
+                                                ->orWhere('value', 'LIKE', "%, {$val},%")
+                                                ->orWhere('value', 'LIKE', "{$val};%")
+                                                ->orWhere('value', 'LIKE', "{$val}; %")
+                                                ->orWhere('value', 'LIKE', "%;{$val}")
+                                                ->orWhere('value', 'LIKE', "%; {$val}")
+                                                ->orWhere('value', 'LIKE', "%;{$val};%")
+                                                ->orWhere('value', 'LIKE', "{$val}/%")
+                                                ->orWhere('value', 'LIKE', "{$val} / %")
+                                                ->orWhere('value', 'LIKE', "%/{$val}")
+                                                ->orWhere('value', 'LIKE', "% / {$val}")
+                                                ->orWhere('value', 'LIKE', "%/{$val}/%")
+                                                ->orWhere('value', 'LIKE', "% / {$val} / %")
+                                                ->orWhere('value', 'LIKE', "{$val}\n%")
+                                                ->orWhere('value', 'LIKE', "%\n{$val}")
+                                                ->orWhere('value', 'LIKE', "%\n{$val}\n%")
+                                                ->orWhere('value', 'LIKE', "%{$val}%");
+                                        });
+                                    }
+                                });
+                        });
+                    }
+                }
+            }
+
+            // Custom filter handling for attribute ranges (rangos numéricos configurados por categoría)
+            $attributeRanges = $request->input('attribute_ranges', []);
+            if (is_string($attributeRanges)) {
+                $attributeRanges = json_decode($attributeRanges, true);
+            }
+            if (is_array($attributeRanges) && !empty($attributeRanges)) {
+                foreach ($attributeRanges as $attrId => $ranges) {
+                    $validRanges = is_array($ranges) ? $ranges : [$ranges];
+                    $validRanges = array_filter($validRanges, fn($r) => is_array($r) && (isset($r['min']) || isset($r['max'])));
+                    if (!empty($validRanges)) {
+                        $instance->whereIn('items.id', function ($q) use ($attrId, $validRanges) {
+                            $q->select('item_id')
+                                ->from('item_attribute')
+                                ->where('attribute_id', $attrId)
+                                ->where(function ($subQ) use ($validRanges) {
+                                    foreach ($validRanges as $range) {
+                                        $hasMin = isset($range['min']) && $range['min'] !== '' && $range['min'] !== null;
+                                        $hasMax = isset($range['max']) && $range['max'] !== '' && $range['max'] !== null;
+                                        $min = $hasMin ? floatval($range['min']) : 0;
+                                        $max = $hasMax ? floatval($range['max']) : 999999999;
+
+                                        $subQ->orWhereRaw("CAST(REGEXP_REPLACE(item_attribute.value, '[^0-9.]', '') AS DECIMAL(10,2)) BETWEEN ? AND ?", [$min, $max]);
+                                    }
+                                });
+                        });
+                    }
+                }
+            }
+
+            // Custom filter handling for price ranges (rangos de precio por categoría o global)
+            $priceRanges = $request->input('price_ranges', []);
+            if (is_string($priceRanges)) {
+                $priceRanges = json_decode($priceRanges, true);
+            }
+            if (is_array($priceRanges) && !empty($priceRanges)) {
+                $validPriceRanges = array_filter($priceRanges, fn($r) => is_array($r) && (isset($r['min']) || isset($r['max'])));
+                if (!empty($validPriceRanges)) {
+                    $instance->where(function ($q) use ($validPriceRanges) {
+                        foreach ($validPriceRanges as $range) {
+                            $hasMin = isset($range['min']) && $range['min'] !== '' && $range['min'] !== null;
+                            $hasMax = isset($range['max']) && $range['max'] !== '' && $range['max'] !== null;
+                            $min = $hasMin ? floatval($range['min']) : 0;
+                            $max = $hasMax ? floatval($range['max']) : 999999999;
+
+                            $priceCol = DB::raw('COALESCE(NULLIF(items.final_price, 0), items.price)');
+                            $q->orWhere(function ($subQ) use ($priceCol, $min, $max) {
+                                $subQ->whereBetween($priceCol, [$min, $max]);
+                            });
+                        }
+                    });
+                }
+            }
+
+            // Custom filter handling for tags (validando estado y rango de fechas del tag)
+            $selectedTagFilters = $this->extractTagFilters($request);
+            if (!empty($selectedTagFilters)) {
+                $tagIds = [];
+                foreach ($selectedTagFilters as $val) {
+                    if (is_numeric($val) || \Illuminate\Support\Str::isUuid($val)) {
+                        $tagIds[] = $val;
+                    } else {
+                        $t = Tag::where('slug', $val)->first();
+                        if ($t) $tagIds[] = $t->id;
+                    }
+                }
+                if (!empty($tagIds)) {
+                    $now = \Carbon\Carbon::now();
+                    $instance->whereIn('items.id', function ($query) use ($tagIds, $now) {
+                        $query->select('item_tags.item_id')
+                            ->from('item_tags')
+                            ->join('tags', 'tags.id', '=', 'item_tags.tag_id')
+                            ->whereIn('item_tags.tag_id', $tagIds)
+                            ->where('tags.status', true)
+                            ->where('tags.visible', true)
+                            ->where(function ($q) use ($now) {
+                                $q->where(function ($sq) {
+                                    $sq->whereNull('tags.start_date')->whereNull('tags.end_date');
+                                })->orWhere(function ($sq) use ($now) {
+                                    $sq->where(function ($d) use ($now) {
+                                        $d->whereNull('tags.start_date')->orWhere('tags.start_date', '<=', $now);
+                                    })->where(function ($d) use ($now) {
+                                        $d->whereNull('tags.end_date')->orWhere('tags.end_date', '>=', $now);
+                                    });
+                                });
+                            });
+                    });
+                }
             }
 
             // CUSTOM SORTING LOGIC FOR PRODUCTS
@@ -1351,6 +1917,9 @@ class ItemController extends BasicController
                                         'items.views',
                                         'items.collection_id',
                                         'items.color',
+                                        'items.color_type',
+                                        'items.color_hex',
+                                        'items.color_hex_secondary',
                                         'items.texture'
                                     ])
                                     ->orderBy('total_sold', $desc);
@@ -1515,6 +2084,7 @@ class ItemController extends BasicController
         $response = new Response();
 
         try {
+            Tag::detachExpiredCampaignsProducts();
             $tags = DB::table('tags')
                 ->leftJoin('item_tags', 'tags.id', '=', 'item_tags.tag_id')
                 ->leftJoin('items', function ($join) {
@@ -1528,11 +2098,18 @@ class ItemController extends BasicController
                     $query->where('tags.menu', true)
                         ->orWhere('tags.menu', 1);
                 })
-                // Solo tags activos: permanentes (sin fechas) o promocionales activos
+                // Solo tags activos: permanentes (sin fechas) o promocionales dentro del rango de fecha y hora actual
                 ->where(function ($query) {
-                    $query->where('tags.promotional_status', 'permanent')
-                        ->orWhere('tags.promotional_status', 'active')
-                        ->orWhereNull('tags.promotional_status');
+                    $now = \Carbon\Carbon::now();
+                    $query->where(function ($sq) {
+                        $sq->whereNull('tags.start_date')->whereNull('tags.end_date');
+                    })->orWhere(function ($sq) use ($now) {
+                        $sq->where(function ($d) use ($now) {
+                            $d->whereNull('tags.start_date')->orWhere('tags.start_date', '<=', $now);
+                        })->where(function ($d) use ($now) {
+                            $d->whereNull('tags.end_date')->orWhere('tags.end_date', '>=', $now);
+                        });
+                    });
                 })
                 ->select(
                     'tags.id',
@@ -1641,6 +2218,7 @@ class ItemController extends BasicController
             $items = Item::where('is_master', true)
                 ->where('status', true)
                 ->where('visible', true)
+                ->withoutExpiredCampaignTags()
                 ->orderBy('order_index', 'asc')
                 ->get();
 
@@ -1675,6 +2253,155 @@ class ItemController extends BasicController
                     // Recursión para arrays anidados
                     $this->extractSearchTerms($item, $searchTerms);
                 }
+            }
+        }
+    }
+
+    /**
+     * Extraer filtros de atributos tanto de 'attribute_values' como del formato DevExtreme en 'filter'
+     */
+    private function extractAttributeFilters(Request $request): array
+    {
+        $attributeFilters = [];
+
+        // 1. Si viene como parámetro directo 'attribute_values'
+        if ($request->has('attribute_values')) {
+            $raw = $request->input('attribute_values');
+            if (is_string($raw)) {
+                $raw = json_decode($raw, true);
+            }
+            if (is_array($raw)) {
+                foreach ($raw as $attrId => $vals) {
+                    $vals = is_array($vals) ? $vals : [$vals];
+                    $vals = array_filter($vals, fn($v) => $v !== null && $v !== '');
+                    if (!empty($vals)) {
+                        $attributeFilters[$attrId] = array_values($vals);
+                    }
+                }
+            }
+        }
+
+        // 2. Si viene dentro del array de 'filter' de DevExtreme
+        if ($request->has('filter') && is_array($request->filter)) {
+            $this->extractAttributeFiltersFromDevExtreme($request->filter, $attributeFilters);
+        }
+
+        return $attributeFilters;
+    }
+
+    /**
+     * Extraer condiciones de item_attribute del array de DevExtreme recursivamente
+     */
+    private function extractAttributeFiltersFromDevExtreme($filter, array &$attributeFilters): void
+    {
+        if (!is_array($filter)) return;
+
+        // Caso: [ ["item_attribute.attribute_id", "=", attrId], "and", ["item_attribute.value", "contains", v] ]
+        if (count($filter) >= 3 && is_array($filter[0]) && is_array($filter[2])) {
+            $f0 = $filter[0];
+            $f2 = $filter[2];
+            if (isset($f0[0], $f0[2], $f2[0], $f2[2])) {
+                if ($f0[0] === 'item_attribute.attribute_id' && ($f2[0] === 'item_attribute.value' || $f2[0] === 'item_attribute.value')) {
+                    $attrId = $f0[2];
+                    $val = $f2[2];
+                    if (!isset($attributeFilters[$attrId])) {
+                        $attributeFilters[$attrId] = [];
+                    }
+                    if (!in_array($val, $attributeFilters[$attrId])) {
+                        $attributeFilters[$attrId][] = $val;
+                    }
+                    return;
+                }
+            }
+        }
+
+        // Recursión para arrays anidados
+        foreach ($filter as $item) {
+            if (is_array($item)) {
+                $this->extractAttributeFiltersFromDevExtreme($item, $attributeFilters);
+            }
+        }
+    }
+
+    /**
+     * Extraer filtros de categoría (id o slug) del request
+     */
+    private function extractCategoryFilters(Request $request): array
+    {
+        $categories = [];
+        if ($request->has('category_id')) {
+            $cat = $request->input('category_id');
+            $categories = is_array($cat) ? $cat : [$cat];
+        }
+
+        if ($request->filter) {
+            $this->extractEntityFiltersFromDevExtreme($request->filter, ['category.id', 'category.slug', 'category_id', 'category'], $categories);
+        }
+
+        return array_values(array_unique(array_filter($categories, fn($v) => !empty($v))));
+    }
+
+    /**
+     * Extraer filtros de subcategoría (id o slug) del request
+     */
+    private function extractSubcategoryFilters(Request $request): array
+    {
+        $subcategories = [];
+        if ($request->has('subcategory_id')) {
+            $sub = $request->input('subcategory_id');
+            $subcategories = is_array($sub) ? $sub : [$sub];
+        }
+
+        if ($request->filter) {
+            $this->extractEntityFiltersFromDevExtreme($request->filter, ['subcategory.id', 'subcategory.slug', 'subcategory_id', 'subcategory'], $subcategories);
+        }
+
+        return array_values(array_unique(array_filter($subcategories, fn($v) => !empty($v))));
+    }
+
+    /**
+     * Extraer filtros de tags (id o slug) del request
+     */
+    private function extractTagFilters(Request $request): array
+    {
+        $tags = [];
+        if ($request->has('tag_id')) {
+            $t = $request->input('tag_id');
+            $tags = is_array($t) ? $t : explode(',', $t);
+        } elseif ($request->has('tag')) {
+            $t = $request->input('tag');
+            $tags = is_array($t) ? $t : explode(',', $t);
+        }
+
+        if ($request->filter) {
+            $this->extractEntityFiltersFromDevExtreme($request->filter, ['item_tag.tag_id', 'tag_id', 'tag'], $tags);
+        }
+
+        return array_values(array_unique(array_filter($tags, fn($v) => !empty($v))));
+    }
+
+    /**
+     * Extraer valores de campos específicos de un filtro tipo DevExtreme recursivamente
+     */
+    private function extractEntityFiltersFromDevExtreme($filter, array $targets, array &$results): void
+    {
+        if (!is_array($filter)) return;
+
+        // Caso: [selector, operator, value]
+        if (count($filter) >= 3 && is_string($filter[0])) {
+            if (in_array($filter[0], $targets) && in_array($filter[1], ['=', '=='])) {
+                $val = $filter[2];
+                if (!in_array($val, $results)) {
+                    $results[] = $val;
+                }
+            }
+            return;
+        }
+
+        // Caso: array anidado o compuesto
+        foreach ($filter as $item) {
+            if (is_array($item)) {
+                $this->extractEntityFiltersFromDevExtreme($item, $targets, $results);
             }
         }
     }

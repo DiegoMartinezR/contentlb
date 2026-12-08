@@ -19,7 +19,7 @@ import SetSelectValue from "../Utils/SetSelectValue";
 
 const couponsRest = new CouponsRest();
 
-const Coupons = ({ categories, products }) => {
+const Coupons = ({ categories, products, discountRules = [] }) => {
     const [isEditing, setIsEditing] = useState(false);
 
     const gridRef = useRef();
@@ -39,10 +39,14 @@ const Coupons = ({ categories, products }) => {
     const expiresAtRef = useRef();
     const maximumDiscountRef = useRef();
     const firstPurchaseOnlyRef = useRef();
+    const rulesCompatibilityTypeRef = useRef();
+    const applicableDiscountRulesRef = useRef();
    // const applicableCategoriesRef = useRef();
     //const applicableProductsRef = useRef();
 
     const [showMaxDiscount, setShowMaxDiscount] = useState(false);
+    const [compatibilityType, setCompatibilityType] = useState("all");
+    const [selectedDiscountRules, setSelectedDiscountRules] = useState([]);
 
     const onModalOpen = (data) => {
         if (data?.id) setIsEditing(true);
@@ -74,6 +78,21 @@ const Coupons = ({ categories, products }) => {
             if (typeRef.current) {
                 $(typeRef.current).val(selectedType).trigger("change");
                 setShowMaxDiscount(selectedType === "percentage");
+            }
+
+            // Compatibilidad con reglas de descuento
+            const compType = data?.rules_compatibility_type || "all";
+            setCompatibilityType(compType);
+            const rules = Array.isArray(data?.applicable_discount_rules)
+                ? data.applicable_discount_rules.map(String)
+                : [];
+            setSelectedDiscountRules(rules);
+
+            if (rulesCompatibilityTypeRef.current) {
+                $(rulesCompatibilityTypeRef.current).val(compType).trigger("change");
+            }
+            if (applicableDiscountRulesRef.current) {
+                $(applicableDiscountRulesRef.current).val(rules).trigger("change");
             }
 
             // Configurar selects de categorías y productos
@@ -116,6 +135,11 @@ const Coupons = ({ categories, products }) => {
     const onModalSubmit = async (e) => {
         e.preventDefault();
 
+        const compType = rulesCompatibilityTypeRef.current?.value || compatibilityType;
+        const selectedRules = ["only_specific", "except_specific"].includes(compType)
+            ? ($(applicableDiscountRulesRef.current).val() || selectedDiscountRules || [])
+            : [];
+
         const request = {
             id: idRef.current.value || undefined,
             code: codeRef.current.value,
@@ -130,6 +154,8 @@ const Coupons = ({ categories, products }) => {
             expires_at: expiresAtRef.current.value,
             maximum_discount: maximumDiscountRef.current.value || null,
             first_purchase_only: firstPurchaseOnlyRef.current.checked ? 1 : 0,
+            rules_compatibility_type: compType,
+            applicable_discount_rules: selectedRules,
           //  applicable_categories: $(applicableCategoriesRef.current).val() || [],
           //  applicable_products: $(applicableProductsRef.current).val() || []
         };        const result = await couponsRest.save(request);
@@ -313,6 +339,36 @@ const Coupons = ({ categories, products }) => {
                                 ? `${data.used_count}/${data.usage_limit}`
                                 : `${data.used_count}/∞`;
                             container.html(renderToString(<span>{text}</span>));
+                        },
+                    },
+                    {
+                        dataField: "rules_compatibility_type",
+                        caption: "Reglas / Promos",
+                        width: "145px",
+                        cellTemplate: (container, { data }) => {
+                            const type = data.rules_compatibility_type || "all";
+                            const count = Array.isArray(data.applicable_discount_rules) ? data.applicable_discount_rules.length : 0;
+                            let badgeClass = "badge-success";
+                            let text = "Todas";
+
+                            if (type === "none") {
+                                badgeClass = "badge-danger";
+                                text = "Exclusivo (Ninguna)";
+                            } else if (type === "only_specific") {
+                                badgeClass = "badge-info";
+                                text = `Solo permitidas (${count})`;
+                            } else if (type === "except_specific") {
+                                badgeClass = "badge-warning";
+                                text = `Excluye reglas (${count})`;
+                            }
+
+                            container.html(
+                                renderToString(
+                                    <span className={`badge ${badgeClass}`}>
+                                        {text}
+                                    </span>
+                                )
+                            );
                         },
                     },
                     {
@@ -519,6 +575,58 @@ const Coupons = ({ categories, products }) => {
                             <label className="form-check-label" htmlFor="firstPurchaseOnly">
                                 Solo primera compra
                             </label>
+                        </div>
+
+                        <div className="card border p-3 mb-2 bg-light">
+                            <h5 className="font-size-14 text-dark mb-2">
+                                <i className="fa fa-tags me-1 text-primary"></i>
+                                Compatibilidad con Reglas de Descuento
+                            </h5>
+                            <p className="text-muted font-size-12 mb-2">
+                                Define si este cupón puede usarse junto con las reglas de descuento o promociones automáticas del carrito.
+                            </p>
+                            <SelectFormGroup
+                                eRef={rulesCompatibilityTypeRef}
+                                label="¿Combinable con reglas de descuento?"
+                                onChange={(e) => setCompatibilityType(e.target.value)}
+                                dropdownParent={"#coupons-form"}
+                            >
+                                <option value="all">Combinable con todas las reglas de descuento</option>
+                                <option value="none">No combinable con ninguna regla (Exclusivo)</option>
+                                <option value="only_specific">Usable solo con reglas específicas</option>
+                                <option value="except_specific">No usable con reglas específicas</option>
+                            </SelectFormGroup>
+
+                            {["only_specific", "except_specific"].includes(compatibilityType) && (
+                                <div className="mt-2">
+                                    <SelectFormGroup
+                                        eRef={applicableDiscountRulesRef}
+                                        label={
+                                            compatibilityType === "only_specific"
+                                                ? "Reglas de descuento permitidas (combinables)"
+                                                : "Reglas de descuento excluidas (no combinables)"
+                                        }
+                                        multiple={true}
+                                        value={selectedDiscountRules}
+                                        onChange={(e) => {
+                                            const val = $(e.target).val() || [];
+                                            setSelectedDiscountRules(val);
+                                        }}
+                                        dropdownParent={"#coupons-form"}
+                                    >
+                                        {discountRules.map((rule) => (
+                                            <option key={rule.id} value={rule.id}>
+                                                {rule.name} {rule.rule_type ? `(${rule.rule_type})` : ""}
+                                            </option>
+                                        ))}
+                                    </SelectFormGroup>
+                                    <small className="text-muted d-block mt-1">
+                                        {compatibilityType === "only_specific"
+                                            ? "El cupón SOLO se podrá aplicar si las promociones presentes en el carrito están en esta lista."
+                                            : "El cupón NO se podrá aplicar si alguna de las promociones presentes en el carrito está en esta lista."}
+                                    </small>
+                                </div>
+                            )}
                         </div>
 
                        {/* <SelectAPIFormGroup

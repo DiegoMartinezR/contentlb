@@ -753,12 +753,14 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
     }) => {
         const normalizedPageId = normalizePageId(pageId);
         const workingList = SortByAfterField(
-            baseSystems.map((item) => ({ ...item })),
+            baseSystems
+                .filter((item) => item.after_component !== "megamenu")
+                .map((item) => ({ ...item })),
         );
 
         let desiredOrder = workingList;
 
-        if (insertedSystem) {
+        if (insertedSystem && insertedSystem.after_component !== "megamenu") {
             const systemClone = {
                 ...insertedSystem,
                 page_id: normalizedPageId,
@@ -812,7 +814,7 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
         // Filtrar primero y luego ordenar con SortByAfterField como hace System.jsx
         const normalizedPageId = normalizePageId(pageId);
         const filteredSystems = systems.filter(
-            (s) => normalizePageId(s.page_id) === normalizedPageId,
+            (s) => normalizePageId(s.page_id) === normalizedPageId && s.after_component !== "megamenu",
         );
 
         // ORDENAR igual que System.jsx para que el select muestre en orden correcto
@@ -1127,8 +1129,17 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
 
             const updatesPayload = {};
 
-            // Solo recalcular orden si REALMENTE se movió o es nuevo
-            if (!editingSnapshot?.id || hasMoved) {
+            // Si se ubica en el megamenú, mantener after_component = 'megamenu' sin alterar el flujo lineal de páginas
+            if (afterComponent === "megamenu") {
+                finalSystem.after_component = "megamenu";
+                if (editingSnapshot?.id && editingSnapshot.after_component && editingSnapshot.after_component !== "megamenu") {
+                    const orphan = systems.find((s) => s.after_component === finalSystem.id);
+                    if (orphan) {
+                        orphan.after_component = editingSnapshot.after_component;
+                        updatesPayload[orphan.id] = editingSnapshot.after_component;
+                    }
+                }
+            } else if (!editingSnapshot?.id || hasMoved) {
                 if (editingSnapshot?.id && previousPageId !== currentPageId) {
                     // 1. Handle OLD page (remove gap)
                     const oldPageSystems = systems
@@ -1392,6 +1403,10 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
                         dataField: "after_component",
                         caption: "Después de",
                         cellTemplate: (container, { data }) => {
+                            if (data.after_component === "megamenu") {
+                                container.html('<span class="badge bg-primary text-white px-2 py-1">Megamenú (Tienda)</span>');
+                                return;
+                            }
                             if (!data.after_component) {
                                 container.text("Al inicio");
                                 return;
@@ -1686,6 +1701,7 @@ const Banners = ({ pages, systems: systemsFromProps = [] }) => {
                                         changeWith={[selectedPageId]}
                                     >
                                         <option value="">Al inicio</option>
+                                        <option value="megamenu">Megamenú (Tienda)</option>
                                         {availableComponents.map((component) => (
                                             <option
                                                 key={component.id}

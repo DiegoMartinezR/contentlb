@@ -42,10 +42,12 @@ class UnifiedImportController extends Controller
         try {
             // Obtener modo de importación (default: reset)
             $mode = $request->input('mode', 'reset');
+            $forceAllVisible = filter_var($request->input('force_all_visible', false), FILTER_VALIDATE_BOOLEAN);
 
             // Configurar opciones del importador
             $options = [
                 'mode' => $mode,
+                'force_all_visible' => $forceAllVisible,
             ];
 
             // Mapeos personalizados si se proporcionan (puede venir como JSON string)

@@ -64,7 +64,7 @@ class SystemController extends BasicController
                 $props['page'] = ['name' => 'Template base'];
                 $props['reactData'] = $props['page'];
                 $props['reactData']['colors'] = SystemColor::all();
-                $generals_keys = ['currency'];
+                $generals_keys = ['currency', 'igv_checkout', 'igv_type'];
                 foreach ($props['systems'] as $system) {
                     if ($system->component == 'content') continue;
                     $parent = collect($components)->firstWhere('id', $system->component);
@@ -114,6 +114,29 @@ class SystemController extends BasicController
             // Fuentes if exists
             $props['reactData']['fonts'] = $fonts;
 
+            // Detectar si la página actual corresponde a un Item específico (ej: /product/{slug})
+            $currentProduct = null;
+            if (isset($page['using'])) {
+                foreach ($page['using'] as $pKey => $pUsing) {
+                    if (($pUsing['model'] ?? null) === 'Item') {
+                        $paramVal = $request->route($pKey) ?? $request->$pKey ?? null;
+                        if (!$paramVal && isset($page['path']) && strpos($page['path'], '{' . $pKey . '}') !== false) {
+                            $pattern = '#^' . preg_replace('/\{[a-zA-Z0-9_]+\}/', '([^/]+)', $page['path']) . '$#';
+                            if (preg_match($pattern, $pathOnly, $matches)) {
+                                $paramVal = $matches[1] ?? null;
+                            }
+                        }
+                        if ($paramVal) {
+                            $field = $pUsing['field'] ?? 'slug';
+                            $currentProduct = \App\Models\Item::where($field, $paramVal)
+                                ->withoutExpiredCampaignTags()
+                                ->first();
+                            break;
+                        }
+                    }
+                }
+            }
+
             $systems = [];
             if (isset($page['extends_base']) && $page['extends_base']) {
                 $systems = System::whereNull('page_id')->orWhere('page_id', $page['id'])->get();
@@ -144,6 +167,8 @@ class SystemController extends BasicController
                 'importation_servicio',
                 'importation_seguro',
                 'importation_derecho_arancelario',
+                'igv_checkout',
+                'igv_type',
             ];
 
             $jsons = [];
@@ -165,11 +190,47 @@ class SystemController extends BasicController
                         foreach ($system->filters as $field) {
                             if (in_array($field, ['ignoreVisibility', 'ignoreStatus'])) continue;
                             if ($field === 'views') {
-                                // Ordenar por vistas de manera descendente
-                                $query->orderBy('views', 'desc');
-                                $hasViewsOrder = true;
+                                // Productos más vistos de la web con el contador numérico 'views'
+                                $hasViews = (new $using)->where('views', '>', 0)
+                                    ->where('visible', true)
+                                    ->where('status', true)
+                                    ->exists();
+                                if ($hasViews) {
+                                    $query->where('views', '>', 0);
+                                    $query->orderBy('views', 'desc');
+                                    $hasViewsOrder = true;
+                                } else {
+                                    // Si no hay productos con vistas en el contador, marcar vacío para activar fallback random
+                                    $query->whereRaw('0 = 1');
+                                }
+                            } elseif ($field === 'most_view') {
+                                // Productos marcados manualmente con el switch 'Más visto' (campo booleano en /admin/items)
+                                $hasMostView = (new $using)->where('most_view', true)
+                                    ->where('visible', true)
+                                    ->where('status', true)
+                                    ->exists();
+                                if ($hasMostView) {
+                                    $query->where('most_view', true);
+                                } else {
+                                    // Si no hay productos con el switch 'Más visto' activo, marcar vacío para activar fallback random
+                                    $query->whereRaw('0 = 1');
+                                }
+                            } elseif ($field === 'recently_viewed') {
+                                // Productos recientemente vistos:
+                                // Como el historial se gestiona en el cliente (localStorage), el servidor carga como fallback inicial
+                                // los productos con el switch booleano 'most_view' en true.
+                                $hasMostView = (new $using)->where('most_view', true)
+                                    ->where('visible', true)
+                                    ->where('status', true)
+                                    ->exists();
+                                if ($hasMostView) {
+                                    $query->where('most_view', true);
+                                } else {
+                                    // Si no hay productos con 'most_view' activo, forzar fallback a productos aleatorios
+                                    $query->whereRaw('0 = 1');
+                                }
                             } else {
-                                // Aplicar filtro booleano para otros campos
+                                // Aplicar filtro booleano para otros campos (featured, recommended, offering, is_new, etc.)
                                 $query->where($field, true);
                             }
                         }
@@ -195,10 +256,26 @@ class SystemController extends BasicController
                     });
 
                     if (in_array('visible', $columns) && !Array2::find($system->filters ?? [], fn($x) => $x == 'ignoreVisibility')) {
-                        $query->where('visible', true);
+                        $query->where($table . '.visible', true);
                     }
                     if (in_array('status', $columns) && !Array2::find($system->filters ?? [], fn($x) => $x == 'ignoreStatus')) {
-                        $query->where('status', true);
+                        $query->where($table . '.status', true);
+                    }
+
+                    // Si el modelo es Item, excluir productos con campañas de etiquetas expiradas o inactivas
+                    if ($component['using']['model'] === 'Item') {
+                        $query->withoutExpiredCampaignTags();
+                    }
+
+                    // Si estamos en una página de producto (ej: /product/{slug}), excluir el producto actual
+                    if ($currentProduct && $component['using']['model'] === 'Item') {
+                        $query->where($table . '.id', '!=', $currentProduct->id);
+                    }
+
+                    // Si el modelo es Slider, filtrar por campaña (Tag) en vivo o por fechas propias si no tiene campaña
+                    if ($component['using']['model'] === 'Slider') {
+                        $nowSlider = \Carbon\Carbon::now()->format('Y-m-d H:i:s');
+                        $this->applySliderScheduleFilter($query, $table, $nowSlider);
                     }
 
                     // Priorizar orden por 'order_index' si existe (orden primario),
@@ -219,6 +296,49 @@ class SystemController extends BasicController
                     $shortID = Crypto::short();
                     $system->itemsId = $shortID;
                     $items = $query->get();
+
+                    // Fallback a productos random en caso no tenga datos para el filtro (o no haya vistas registradas)
+                    if ($items->isEmpty() && $component['using']['model'] === 'Item') {
+                        $fallbackQuery = (new $using)->newQuery()->select($component['using']['fields'] ?? ['*']);
+                        $fallbackQuery->withoutExpiredCampaignTags();
+                        if (isset($component['using']['with'])) {
+                            $fallbackQuery->with($component['using']['with']);
+                        }
+                        if (in_array('visible', $columns)) $fallbackQuery->where('visible', true);
+                        if (in_array('status', $columns)) $fallbackQuery->where('status', true);
+                        if ($currentProduct) {
+                            $fallbackQuery->where('id', '!=', $currentProduct->id);
+                        }
+                        // Si se seleccionaron categorías en filters_method_values, intentar primero con esas categorías
+                        if (!empty($system->filters_method_values)) {
+                            $fallbackQuery->whereIn('category_id', $system->filters_method_values);
+                        }
+                        if (isset($component['using']['limit'])) {
+                            $fallbackQuery->limit($component['using']['limit']);
+                        }
+                        $fallbackQuery->inRandomOrder();
+                        $items = $fallbackQuery->get();
+
+                        // Si aún estuviera vacío (ej: categorías seleccionadas no tienen productos), buscar random general
+                        if ($items->isEmpty()) {
+                            $fallbackQueryAll = (new $using)->newQuery()->select($component['using']['fields'] ?? ['*']);
+                            $fallbackQueryAll->withoutExpiredCampaignTags();
+                            if (isset($component['using']['with'])) {
+                                $fallbackQueryAll->with($component['using']['with']);
+                            }
+                            if (in_array('visible', $columns)) $fallbackQueryAll->where('visible', true);
+                            if (in_array('status', $columns)) $fallbackQueryAll->where('status', true);
+                            if ($currentProduct) {
+                                $fallbackQueryAll->where('id', '!=', $currentProduct->id);
+                            }
+                            if (isset($component['using']['limit'])) {
+                                $fallbackQueryAll->limit($component['using']['limit']);
+                            }
+                            $fallbackQueryAll->inRandomOrder();
+                            $items = $fallbackQueryAll->get();
+                        }
+                    }
+
                     $props['systemItems'][$shortID] = $items;
 
                     if ($component['using']['model'] === 'Slider' && !isset($props['reactData']['firstActiveSliderImage'])) {
@@ -289,9 +409,37 @@ class SystemController extends BasicController
             // Categorías ligeras (Cacheado por 1 hora)
             $props['categorias'] = Cache::remember('global_categories_nav', 3600, function () {
                 return Category::where('status', true)
-                    ->select(['id', 'name', 'slug', 'image'])
+                    ->select(['id', 'name', 'slug', 'image', 'banner', 'is_megamenu', 'is_megamenu_ofertas', 'order_index'])
+                    ->with(['subcategories' => function ($q) {
+                        $q->where('sub_categories.status', true)->where('sub_categories.visible', true);
+                    }])
+                    ->orderBy('order_index', 'asc')
                     ->get();
             });
+
+            // Tags promocionales / campañas para el menú del header (tiempo real)
+            $nowTag = \Carbon\Carbon::now();
+            $props['campaignTags'] = \App\Models\Tag::forItems()
+                ->where('tags.status', true)
+                ->where('tags.visible', true)
+                ->where(function ($q) {
+                    $q->where('tags.menu', true)
+                        ->orWhere('tags.menu', 1);
+                })
+                ->where(function ($q) use ($nowTag) {
+                    $q->where(function ($sq) {
+                        $sq->whereNull('tags.start_date')->whereNull('tags.end_date');
+                    })->orWhere(function ($sq) use ($nowTag) {
+                        $sq->where(function ($d) use ($nowTag) {
+                            $d->whereNull('tags.start_date')->orWhere('tags.start_date', '<=', $nowTag);
+                        })->where(function ($d) use ($nowTag) {
+                            $d->whereNull('tags.end_date')->orWhere('tags.end_date', '>=', $nowTag);
+                        });
+                    });
+                })
+                ->orderByRaw('COALESCE(tags.order_index, 999999) asc')
+                ->orderBy('tags.name', 'asc')
+                ->get();
             // Procesar el campo 'using'
             foreach ($page['using'] as $key => $using) {
                 $model = $using['model'] ?? null;
@@ -309,9 +457,11 @@ class SystemController extends BasicController
                 if ($model && $field && $value) {
                     // Cargar un registro específico
                     $class = 'App\\Models\\' . $model;
-                    $result = $class::with($relations)
-                        ->where($field, $value)
-                        ->first();
+                    $itemQuery = $class::with($relations)->where($field, $value);
+                    if ($model === 'Item') {
+                        $itemQuery->withoutExpiredCampaignTags();
+                    }
+                    $result = $itemQuery->first();
                     if (!$result) {
                         abort(404);
                     }
@@ -326,6 +476,9 @@ class SystemController extends BasicController
                     // Cargar todos los registros
                     $class = 'App\\Models\\' . $model;
                     $query = $class::select($using['fields'] ?? ['*']);
+                    if ($model === 'Item') {
+                        $query->withoutExpiredCampaignTags();
+                    }
                     $table = (new $class)->getTable();
                     $columns = \Illuminate\Support\Facades\Cache::remember('schema_columns_' . $table, 86400, function () use ($table) {
                         return \Illuminate\Support\Facades\Schema::getColumnListing($table);
@@ -376,6 +529,122 @@ class SystemController extends BasicController
             return $props;
         });
 
+        // === RECARGA EN TIEMPO REAL (FUERA DE CACHÉ DE 10 MIN) PARA ELEMENTOS CON CAMPAÑAS / HORARIOS ===
+        $nowLive = \Carbon\Carbon::now()->format('Y-m-d H:i:s');
+
+        // 1. Sliders en vivo: reflejan al instante inicio/fin de campaña y desvinculaciones
+        if (!empty($props['systems']) && isset($props['systemItems'])) {
+            $firstSliderUpdated = false;
+            foreach ($props['systems'] as $system) {
+                if ($system->component == 'content' || empty($system->itemsId)) continue;
+                $parent = $components->get($system->component);
+                if (!$parent) continue;
+                $component = collect($parent['options'] ?? [])->firstWhere('id', $system->value);
+                if (!isset($component['using']['model'])) continue;
+
+                if ($component['using']['model'] === 'Slider') {
+                    $sliderClass = 'App\\Models\\Slider';
+                    $sliderQuery = $sliderClass::select($component['using']['fields'] ?? ['*']);
+                    if (isset($component['using']['with'])) {
+                        $sliderQuery->with($component['using']['with']);
+                    }
+                    $sliderQuery->with(['tag' => function ($tq) {
+                        $tq->withCount(['items' => function ($iq) {
+                            $iq->where('items.status', true)
+                                ->where('items.visible', true)
+                                ->withoutExpiredCampaignTags();
+                        }]);
+                    }]);
+                    if ($system->filters) {
+                        foreach ($system->filters as $field) {
+                            if (in_array($field, ['ignoreVisibility', 'ignoreStatus'])) continue;
+                            $sliderQuery->where($field, true);
+                        }
+                    }
+                    if ($system->filters_method) {
+                        $method = $system->filters_method;
+                        $methodValues = $system->filters_method_values;
+                        $relation = $sliderQuery->getModel()->$method();
+                        $foreignKey = $relation->getLocalKeyName();
+                        $sliderQuery->whereIn($foreignKey, $methodValues);
+                    }
+                    if (isset($component['using']['limit'])) {
+                        $sliderQuery->limit($component['using']['limit']);
+                    }
+                    $sliderTable = (new $sliderClass)->getTable();
+                    if (!Array2::find($system->filters ?? [], fn($x) => $x == 'ignoreVisibility')) {
+                        $sliderQuery->where($sliderTable . '.visible', true);
+                    }
+                    if (!Array2::find($system->filters ?? [], fn($x) => $x == 'ignoreStatus')) {
+                        $sliderQuery->where($sliderTable . '.status', true);
+                    }
+
+                    $this->applySliderScheduleFilter($sliderQuery, $sliderTable, $nowLive);
+
+                    $sliderQuery->orderBy($sliderTable . '.order_index', 'asc')
+                        ->orderBy($sliderTable . '.updated_at', 'desc');
+
+                    $liveSliders = $sliderQuery->get()->map(function ($slider) {
+                        if (!empty($slider->tag_id) && $slider->tag && ($slider->tag->items_count ?? 0) > 0) {
+                            $campaignUrl = '/tienda?tag=' . $slider->tag_id;
+                            $slider->campaign_tag_url = $campaignUrl;
+                            $slider->button_link = $campaignUrl;
+                        }
+                        return $slider;
+                    });
+                    $props['systemItems'][$system->itemsId] = $liveSliders;
+
+                    if (!$firstSliderUpdated) {
+                        $firstSlider = $liveSliders->first();
+                        if ($firstSlider) {
+                            $props['reactData']['firstActiveSliderImage'] = $firstSlider->bg_image;
+                            $props['reactData']['firstActiveSliderImageMobile'] = $firstSlider->bg_image_mobile ?? $firstSlider->bg_image;
+                        } else {
+                            unset($props['reactData']['firstActiveSliderImage'], $props['reactData']['firstActiveSliderImageMobile']);
+                        }
+                        $firstSliderUpdated = true;
+                    }
+                } elseif ($component['using']['model'] === 'Item') {
+                    $cachedItems = $props['systemItems'][$system->itemsId] ?? collect();
+                    if ($cachedItems instanceof \Illuminate\Support\Collection && $cachedItems->isNotEmpty()) {
+                        $itemIds = $cachedItems->pluck('id')->filter()->values()->all();
+                        if (!empty($itemIds)) {
+                            $validIds = \App\Models\Item::whereIn('id', $itemIds)
+                                ->withoutExpiredCampaignTags()
+                                ->pluck('id')
+                                ->flip();
+                            $props['systemItems'][$system->itemsId] = $cachedItems
+                                ->filter(fn($it) => isset($validIds[$it->id]))
+                                ->values();
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Tags promocionales / campañas del menú en tiempo real
+        $props['campaignTags'] = \App\Models\Tag::forItems()
+            ->where('tags.status', true)
+            ->where('tags.visible', true)
+            ->where(function ($q) {
+                $q->where('tags.menu', true)
+                    ->orWhere('tags.menu', 1);
+            })
+            ->where(function ($q) use ($nowLive) {
+                $q->where(function ($sq) {
+                    $sq->whereNull('tags.start_date')->whereNull('tags.end_date');
+                })->orWhere(function ($sq) use ($nowLive) {
+                    $sq->where(function ($d) use ($nowLive) {
+                        $d->whereNull('tags.start_date')->orWhere('tags.start_date', '<=', $nowLive);
+                    })->where(function ($d) use ($nowLive) {
+                        $d->whereNull('tags.end_date')->orWhere('tags.end_date', '>', $nowLive);
+                    });
+                });
+            })
+            ->orderByRaw('COALESCE(tags.order_index, 999999) asc')
+            ->orderBy('tags.name', 'asc')
+            ->get();
+
         // Asignar reactData desde props (ya sea desde caché o recién generado)
         if (isset($props['reactData'])) {
             $this->reactData = $props['reactData'];
@@ -394,6 +663,42 @@ class SystemController extends BasicController
         $props['components'] = collect($components)->only(array_unique($usedComponents));
 
         return $props;
+    }
+
+    /**
+     * Aplica filtro de vigencia por campaña (Tag) o por fechas propias del slider.
+     * - Con campaña (tag_id): se rige exclusivamente por el estado y fechas/horas vivas del Tag.
+     * - Sin campaña (tag_id IS NULL): se rige por las fechas propias del slider (o permanente si son null).
+     */
+    private function applySliderScheduleFilter($query, string $table, string $nowStr): void
+    {
+        $query->where(function ($q) use ($nowStr, $table) {
+            $q->where(function ($noTag) use ($nowStr, $table) {
+                $noTag->whereNull($table . '.tag_id')
+                    ->where(function ($sq) use ($nowStr, $table) {
+                        $sq->whereNull($table . '.start_date')
+                            ->orWhere($table . '.start_date', '<=', $nowStr);
+                    })
+                    ->where(function ($sq) use ($nowStr, $table) {
+                        $sq->whereNull($table . '.end_date')
+                            ->orWhere($table . '.end_date', '>', $nowStr);
+                    });
+            })->orWhere(function ($withTag) use ($nowStr, $table) {
+                $withTag->whereNotNull($table . '.tag_id')
+                    ->whereHas('tag', function ($tq) use ($nowStr) {
+                        $tq->where('status', true)
+                            ->where('visible', true)
+                            ->where(function ($sq) use ($nowStr) {
+                                $sq->whereNull('start_date')
+                                    ->orWhere('start_date', '<=', $nowStr);
+                            })
+                            ->where(function ($sq) use ($nowStr) {
+                                $sq->whereNull('end_date')
+                                    ->orWhere('end_date', '>', $nowStr);
+                            });
+                    });
+            });
+        });
     }
     public function handleReferralRoot(\Illuminate\Http\Request $request, $referral_code)
     {

@@ -4,6 +4,7 @@ import CreateReactScript from "./Utils/CreateReactScript";
 import { Local } from "sode-extend-react";
 import Global from "./Utils/Global";
 import ItemsRest from "./Actions/ItemsRest";
+import WishlistHelper from "./Utils/WishlistHelper";
 import SortByAfterField from "./Utils/SortByAfterField";
 import { Toaster } from "sonner";
 import { PageProvider, deriveInitialHeaderConfig } from "./Contexts/PageContext";
@@ -26,6 +27,7 @@ import Category from "./Components/Tailwind/Category";
 // Importaciones lazy (para componentes que pueden esperar)
 const Collection = React.lazy(() => import("./Components/Tailwind/Collection"));
 const Cart = React.lazy(() => import("./Components/Tailwind/Cart"));
+const Wishlist = React.lazy(() => import("./Components/Tailwind/Wishlist"));
 const Step = React.lazy(() => import("./Components/Tailwind/Step"));
 const Filter = React.lazy(() => import("./Components/Tailwind/Filter"));
 const ProductDetail = React.lazy(
@@ -160,6 +162,7 @@ const System = ({
     postsLatest,
     textstatic,
     categorias,
+    campaignTags = [],
     referrer,
     referral_code,
     hasRole = () => { },
@@ -198,13 +201,28 @@ const System = ({
         Local.set(`${Global.APP_CORRELATIVE}_cart`, cart);
     }, [cart]);
 
-    const [favorites, setFavorites] = useState(
-        Local.get(`${Global.APP_CORRELATIVE}_favorites`) ?? [],
-    );
+    const [favorites, setFavorites] = useState([]);
 
     useEffect(() => {
-        Local.set(`${Global.APP_CORRELATIVE}_favorites`, favorites);
-    }, [favorites]);
+        if (session?.id) {
+            WishlistHelper.loadWishlist(session).then((items) => {
+                setFavorites(items);
+            });
+        } else {
+            WishlistHelper.reset(true);
+            setFavorites([]);
+        }
+    }, [session?.id]);
+
+    useEffect(() => {
+        const handleWishlistUpdated = (e) => {
+            if (e?.detail?.wishlist) {
+                setFavorites(e.detail.wishlist);
+            }
+        };
+        window.addEventListener("wishlist-updated", handleWishlistUpdated);
+        return () => window.removeEventListener("wishlist-updated", handleWishlistUpdated);
+    }, []);
 
     // Variables de totales del carrito global
     const [cartTotals, setCartTotals] = useState({
@@ -215,12 +233,16 @@ const System = ({
     });
 
     useEffect(() => {
-        // Obtener la tasa de IGV desde la configuración general (correlative: igv_checkout)
+        // Obtener la tasa de IGV y modalidad desde la configuración general
         const igvGeneral = generals.find(g => g.correlative === "igv_checkout");
-        const igvRate = parseFloat(igvGeneral?.description) || 18;
+        const igvTypeGeneral = generals.find(g => g.correlative === "igv_type");
+        const igvRate = (igvGeneral?.description !== undefined && igvGeneral?.description !== null && igvGeneral?.description !== '') ? parseFloat(igvGeneral.description) : 18;
+        const igvType = igvTypeGeneral?.description || "included";
 
         // Actualizar Global para que otros componentes lo tengan
         Global.IGV_RATE = igvRate;
+        Global.IGV_CHECKOUT = igvGeneral?.description;
+        Global.IGV_TYPE = igvType;
 
         let currentSubTotal = 0;
         let currentIgv = 0;
@@ -232,10 +254,13 @@ const System = ({
 
             currentSubTotal += lineTotal;
 
-            // Lógica inclusiva: extraemos el IGV del precio
             const isTaxable = cartItem.is_taxable !== false; // Por defecto es true
-            if (isTaxable) {
-                currentIgv += lineTotal - lineTotal / (1 + (igvRate / 100));
+            if (isTaxable && igvRate > 0) {
+                if (igvType === 'added') {
+                    currentIgv += lineTotal * (igvRate / 100);
+                } else {
+                    currentIgv += lineTotal - lineTotal / (1 + (igvRate / 100));
+                }
             }
 
             // Nota: La percepción depende de la categoría, tal como indica el doc de implementación
@@ -245,12 +270,13 @@ const System = ({
         });
 
         const currentPerception = perceptionBasis > 100 ? perceptionBasis * (Global.PERCEPTION_RATE / 100) : 0;
+        const addedIgv = (igvRate > 0 && igvType === 'added') ? currentIgv : 0;
 
         setCartTotals({
             subTotal: currentSubTotal,
             igv: currentIgv,
             perception: currentPerception,
-            total: currentSubTotal + currentPerception
+            total: currentSubTotal + addedIgv + currentPerception
         });
     }, [cart]);
 
@@ -326,11 +352,12 @@ const System = ({
         itemsId,
         visible,
         element_id,
+        filters,
     }) => {
         if (visible == 0) return <></>;
 
-        // Incluir element_id en data para que esté disponible en todos los componentes
-        const dataWithElementId = { ...data, element_id };
+        // Incluir element_id y filters en data para que esté disponible en todos los componentes
+        const dataWithElementId = { ...data, element_id, filters };
 
         // Configuración de animación desde data (configurable desde admin)
         const isMobileDevice = typeof window !== "undefined" && window.innerWidth <= 768;
@@ -373,6 +400,7 @@ const System = ({
             headerPosts,
             contacts,
             categorias,
+            campaignTags,
             referrer,
         };
 
@@ -457,6 +485,7 @@ const System = ({
                         favorites={favorites}
                         generals={generals}
                         setFavorites={setFavorites}
+                        filters={filters}
                     // contacts={generals}
                     />,
                 );
@@ -518,6 +547,7 @@ const System = ({
                         which={value}
                         data={dataWithElementId}
                         items={getItems(itemsId)}
+                        generals={generals}
                     />,
                 );
             case "image":
@@ -567,6 +597,21 @@ const System = ({
                         data={dataWithElementId}
                         cart={cart}
                         setCart={setCart}
+                    />,
+                );
+            case "wishlist":
+                return wrapWithAnimation(
+                    <Wishlist
+                        which={value}
+                        data={dataWithElementId}
+                        items={getItems(itemsId)}
+                        cart={cart}
+                        setCart={setCart}
+                        isUser={session}
+                        favorites={favorites}
+                        setFavorites={setFavorites}
+                        generals={generals}
+                        pages={pages}
                     />,
                 );
             case "checkout":

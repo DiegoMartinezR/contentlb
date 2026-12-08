@@ -26,6 +26,9 @@ class Category extends Model
         'image',
         'featured',
         'visible',
+        'is_megamenu',
+        'is_megamenu_ofertas',
+        'price_filter',
         'status',
         'is_perception_taxable',
         'perception_percentage',
@@ -43,6 +46,9 @@ class Category extends Model
         'stores' => 'array',
         'featured' => 'boolean',
         'visible' => 'boolean',
+        'is_megamenu' => 'boolean',
+        'is_megamenu_ofertas' => 'boolean',
+        'price_filter' => 'array',
         'hide_title' => 'boolean',
         'status' => 'boolean',
         'focus_point_x' => 'float',
@@ -57,5 +63,20 @@ class Category extends Model
     public function subcategories()
     {
         return $this->belongsToMany(SubCategory::class, 'category_sub_category', 'category_id', 'subcategory_id')->where('sub_categories.status', true);
+    }
+
+    public function categoryAttributes()
+    {
+        return $this->hasMany(CategoryAttribute::class, 'category_id');
+    }
+
+    public function items(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Item::class, 'category_id');
+    }
+
+    public function secondaryItems(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Item::class, 'category_item', 'category_id', 'item_id')->withTimestamps();
     }
 }

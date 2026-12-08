@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Number2Currency, { CurrencySymbol } from "../../../Utils/Number2Currency";
 
 /**
@@ -122,6 +122,30 @@ const defaultCategories = [
 const CategoryLarBis = ({ items = [], data = {} }) => {
     const rawList = Array.isArray(items) && items.length > 0 ? items : defaultCategories;
     const [activeCardId, setActiveCardId] = useState(null);
+    const hoverTimeoutRef = useRef(null);
+
+    const clearHoverTimeout = () => {
+        if (hoverTimeoutRef.current) {
+            clearTimeout(hoverTimeoutRef.current);
+            hoverTimeoutRef.current = null;
+        }
+    };
+
+    const handleOpenPopover = (cardKey) => {
+        clearHoverTimeout();
+        setActiveCardId(cardKey);
+    };
+
+    const handleClosePopover = () => {
+        clearHoverTimeout();
+        hoverTimeoutRef.current = setTimeout(() => {
+            setActiveCardId(null);
+        }, 300);
+    };
+
+    useEffect(() => {
+        return () => clearHoverTimeout();
+    }, []);
 
     const getCategoryImageUrl = (cat) => {
         const img = cat?.image || cat?.banner || cat?.imagen;
@@ -380,9 +404,12 @@ const CategoryLarBis = ({ items = [], data = {} }) => {
                     <button
                         type="button"
                         aria-label={`Ver producto ${featuredProduct.name || "destacado"}`}
+                        onMouseEnter={() => handleOpenPopover(cardKey)}
+                        onMouseLeave={handleClosePopover}
                         onClick={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
+                            clearHoverTimeout();
                             setActiveCardId((prev) => (prev === cardKey ? null : cardKey));
                         }}
                         style={{
@@ -390,13 +417,20 @@ const CategoryLarBis = ({ items = [], data = {} }) => {
                             top: `${Math.min(Math.max(focusY, 6), 94)}%`,
                             transform: "translate(-50%, -50%)",
                         }}
-                        className={`absolute z-30 group/pin p-2 outline-none focus:outline-none transition-transform duration-300 ${isCardOpen ? "scale-125" : "hover:scale-115 active:scale-95"
-                            }`}
+                        className={`absolute z-30 group/pin p-2 sm:p-2.5 outline-none focus:outline-none transition-transform duration-300 cursor-pointer ${
+                            isCardOpen ? "scale-125" : "hover:scale-115 active:scale-95"
+                        }`}
                     >
                         {/* Outer Glow / Pulse Ring */}
                         <span className="relative flex items-center justify-center">
                             <span className="absolute -inset-2.5 rounded-full border border-white/70 animate-ping opacity-60 pointer-events-none" />
-                            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-white/95 bg-white/35 backdrop-blur-md shadow-[0_2px_14px_rgba(0,0,0,0.35)] flex items-center justify-center transition-all duration-300 group-hover/pin:bg-white/50 group-hover/pin:shadow-[0_0_20px_rgba(255,255,255,0.8)]">
+                            <span
+                                className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 border-white/95 backdrop-blur-md shadow-[0_2px_14px_rgba(0,0,0,0.35)] flex items-center justify-center transition-all duration-300 ${
+                                    isCardOpen
+                                        ? "bg-white/60 shadow-[0_0_20px_rgba(255,255,255,0.9)]"
+                                        : "bg-white/35 group-hover/pin:bg-white/50 group-hover/pin:shadow-[0_0_20px_rgba(255,255,255,0.8)]"
+                                }`}
+                            >
                                 <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-white shadow-sm" />
                             </span>
                         </span>
@@ -407,9 +441,17 @@ const CategoryLarBis = ({ items = [], data = {} }) => {
                 {hasFocusProduct && isCardOpen && (
                     <div
                         onClick={(e) => e.stopPropagation()}
+                        onMouseEnter={() => handleOpenPopover(cardKey)}
+                        onMouseLeave={handleClosePopover}
                         style={popoverStyle}
-                        className="absolute z-40 w-[275px] sm:w-[295px] max-w-[calc(100%-24px)] transition-all duration-300 animate-in fade-in zoom-in-95"
+                        className="absolute z-40 w-[275px] sm:w-[295px] max-w-[calc(100%-24px)] transition-all duration-300 animate-in fade-in zoom-in-95 pointer-events-auto"
                     >
+                        {/* Zona de puente invisible para que el cursor no pierda el hover al desplazarse del pin al card */}
+                        <div
+                            className={`absolute left-0 right-0 ${
+                                isAbove ? "-bottom-5 h-6" : "-top-5 h-6"
+                            } pointer-events-auto bg-transparent`}
+                        />
                         <div className="relative bg-white/95 backdrop-blur-xl border border-white/90 shadow-[0_16px_36px_rgba(0,0,0,0.30)] rounded-[20px] p-3 sm:p-3.5 text-neutral-900 transition-all">
                             {/* Conector / Caret apuntando al punto de enfoque */}
                             <div
@@ -418,10 +460,11 @@ const CategoryLarBis = ({ items = [], data = {} }) => {
                                     right: caretPosition.right,
                                     transform: caretPosition.transform,
                                 }}
-                                className={`absolute w-3 h-3 bg-white/95 backdrop-blur-xl rotate-45 border-white/90 ${isAbove
-                                    ? "-bottom-1.5 border-r border-b"
-                                    : "-top-1.5 border-l border-t"
-                                    }`}
+                                className={`absolute w-3 h-3 bg-white/95 backdrop-blur-xl rotate-45 border-white/90 ${
+                                    isAbove
+                                        ? "-bottom-1.5 border-r border-b"
+                                        : "-top-1.5 border-l border-t"
+                                }`}
                             />
 
                             {/* Close Button */}
@@ -430,9 +473,10 @@ const CategoryLarBis = ({ items = [], data = {} }) => {
                                 aria-label="Cerrar"
                                 onClick={(e) => {
                                     e.stopPropagation();
+                                    clearHoverTimeout();
                                     setActiveCardId(null);
                                 }}
-                                className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-500 hover:text-neutral-800 flex items-center justify-center transition-colors"
+                                className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-500 hover:text-neutral-800 flex items-center justify-center transition-colors cursor-pointer"
                             >
                                 <svg
                                     className="w-3 h-3"
@@ -534,6 +578,11 @@ const CategoryLarBis = ({ items = [], data = {} }) => {
                 <div
                     key={cardKey}
                     onClick={handleCardClick}
+                    onMouseLeave={() => {
+                        if (isCardOpen) {
+                            handleClosePopover();
+                        }
+                    }}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
@@ -553,7 +602,7 @@ const CategoryLarBis = ({ items = [], data = {} }) => {
         return (
             <a
                 key={cardKey}
-                href={`/catalogo?category=${cat.slug || cat.id}`}
+                href={`/tienda?category=${cat.slug || cat.id}`}
                 className={`relative block overflow-hidden group border border-neutral-100/60 rounded-[24px] transition-all duration-500 shadow-sm hover:shadow-xl w-full ${heightClass}`}
             >
                 {cardInner}

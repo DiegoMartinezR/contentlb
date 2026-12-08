@@ -1,6 +1,7 @@
 import React, { Suspense } from "react"
 
 const AdSubscription = React.lazy(() => import('./Ads/AdSubscription'))
+const AdSubscriptionLarbis = React.lazy(() => import('./Ads/AdSubscriptionLarbis'))
 const AdModal = React.lazy(() => import('./Ads/AdModal'))
 const AdModalTwenty = React.lazy(() => import('./Ads/AdModalTwenty'))
 const AdBanner = React.lazy(() => import('./Ads/AdBanner'))
@@ -10,6 +11,8 @@ const Ad = ({ which, data, items, generals }) => {
     switch (which) {
       case 'AdSubscription':
         return <AdSubscription data={data} items={items} generals={generals} />
+      case 'AdSubscriptionLarbis':
+        return <AdSubscriptionLarbis data={data} items={items} generals={generals} />
       case 'AdModal':
         return <AdModal data={data} items={items} />
       case 'AdModalTwenty':

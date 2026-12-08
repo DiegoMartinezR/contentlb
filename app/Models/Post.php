@@ -31,11 +31,13 @@ class Post extends Model
         'author',
         // Campo booleano para control dinámico de tags en Fillable
         'is_tags',
+        'is_project',
     ];
     protected $casts = [
      
         'status' => 'boolean',
         'is_tags' => 'boolean',
+        'is_project' => 'boolean',
     ];
 
     public function category()

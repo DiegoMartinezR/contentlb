@@ -91,6 +91,7 @@ const Product = ({
     setFavorites,
     contacts,
     generals,
+    filters,
 }) => {
     // Función para trackear clicks en productos
     const handleClickTracking = async (item) => {
@@ -377,6 +378,8 @@ const Product = ({
                         cart={cart}
                         setCart={setCart}
                         onClickTracking={handleClickTracking}
+                        filteredData={filteredData}
+                        filters={filters || data?.filters}
                     />
                 );
             case "ProductVideosLarBis":

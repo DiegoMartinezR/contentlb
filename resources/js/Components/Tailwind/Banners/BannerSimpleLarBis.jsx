@@ -20,6 +20,7 @@ const BannerSimpleLarBis = ({ data = {} }) => {
         class_container = "",
         class_title = "",
         class_button = "",
+        class_card = "",
     } = data;
 
     const imageUrl =
@@ -53,8 +54,8 @@ const BannerSimpleLarBis = ({ data = {} }) => {
                 @import url('https://fonts.googleapis.com/css2?family=Epilogue:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,300;1,400;1,600&display=swap');
             `}</style>
 
-            <div className={`max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 ${class_container}`}>
-                <div className="relative w-full h-[320px] sm:h-[400px] md:h-[460px] lg:h-[490px] rounded-[28px] md:rounded-[32px] overflow-hidden shadow-sm hover:shadow-md border border-neutral-100/60 group flex items-center justify-center transition-shadow duration-500">
+            <div className={`max-w-[1400px] 3xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 ${class_container}`}>
+                <div className={`relative w-full h-[320px] sm:h-[400px] md:h-[460px] lg:h-[490px] rounded-[28px] md:rounded-[32px] overflow-hidden shadow-sm hover:shadow-md border border-neutral-100/60 group flex items-center justify-center transition-shadow duration-500 ${class_card}`}>
                     {/* Imagen de fondo con escala suave al hacer hover */}
                     <img
                         src={imageUrl}
@@ -87,6 +88,7 @@ const BannerSimpleLarBis = ({ data = {} }) => {
                             <div>
                                 <a
                                     href={buttonLink || "#"}
+                                    onClick={data?.onButtonClick || data?.onClick}
                                     style={{ fontFamily: "'Epilogue', sans-serif" }}
                                     className={`inline-flex items-center justify-center px-8 sm:px-9 py-2.5 sm:py-3 rounded-[12px] sm:rounded-[14px] bg-[#E8E8EA]/85 hover:bg-white text-neutral-900 text-base sm:text-xl font-semibold backdrop-blur-md shadow-md hover:shadow-lg transition-all duration-300 active:scale-95 border border-white/60 ${class_button}`}
                                 >

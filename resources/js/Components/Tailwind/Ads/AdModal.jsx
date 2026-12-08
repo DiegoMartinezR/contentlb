@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import ReactModal from "react-modal";
 import { X, ExternalLink, ChevronLeft, ChevronRight } from "lucide-react";
 import HtmlContent from "../../../Utils/HtmlContent";
+import AdImpressionHelper from "../../../Utils/AdImpressionHelper";
 
 const AdModal = ({ data, items = [] }) => {
     const [modalOpen, setModalOpen] = useState(false);
@@ -9,6 +10,7 @@ const AdModal = ({ data, items = [] }) => {
     const [adsToShow, setAdsToShow] = useState([]);
     const [currentSlide, setCurrentSlide] = useState(0);
     const [pageReady, setPageReady] = useState(false);
+    const recordedImpressionsRef = useRef(new Set());
 
     // Esperar a que la página esté completamente cargada
     useEffect(() => {
@@ -63,8 +65,26 @@ const AdModal = ({ data, items = [] }) => {
             return true;
         });
 
-        setAdsToShow(dateFilteredAds);
+        const eligibleAds = dateFilteredAds.filter((ad) =>
+            AdImpressionHelper.canShow(ad)
+        );
+
+        setAdsToShow(eligibleAds);
     }, [items]);
+
+    // Registrar aparición global del anuncio (cuenta por igual en cualquier página)
+    useEffect(() => {
+        if (!modalOpen || adsToShow.length === 0) return;
+
+        const activeAd = adsToShow[currentSlide];
+        if (!activeAd) return;
+
+        const adKey = String(activeAd.id || activeAd.image || "");
+        if (adKey && !recordedImpressionsRef.current.has(adKey)) {
+            recordedImpressionsRef.current.add(adKey);
+            AdImpressionHelper.recordImpression(activeAd);
+        }
+    }, [modalOpen, currentSlide, adsToShow]);
 
     useEffect(() => {
         // No mostrar hasta que la página esté lista

@@ -20,6 +20,13 @@ class Global {
     static OPENPAY_PRIVATE_KEY = null;
     static OPENPAY_ENABLED = null;
     static OPENPAY_SANDBOX_MODE = null;
+    static IZIPAY_ENABLED = null;
+    static IZIPAY_PUBLIC_KEY = null;
+    static IZIPAY_CLIENT_ID = null;
+    static IZIPAY_NAME = null;
+    static IZIPAY_SANDBOX_MODE = null;
+    static IZIPAY_SUPPORTS_USD = null;
+    static IZIPAY_COMMISSION = null;
     static GOOGLE_CLIENT_ID = null;
     static GOOGLE_OAUTH_ENABLED = null;
     static API_KEY_TINYMCE = null;
@@ -80,6 +87,28 @@ class Global {
             }
             if (window.OPENPAY_SANDBOX_MODE !== undefined) {
                 Global.OPENPAY_SANDBOX_MODE = window.OPENPAY_SANDBOX_MODE;
+            }
+            // Izipay
+            if (window.IZIPAY_ENABLED !== undefined) {
+                Global.IZIPAY_ENABLED = window.IZIPAY_ENABLED;
+            }
+            if (window.IZIPAY_PUBLIC_KEY !== undefined) {
+                Global.IZIPAY_PUBLIC_KEY = window.IZIPAY_PUBLIC_KEY;
+            }
+            if (window.IZIPAY_CLIENT_ID !== undefined) {
+                Global.IZIPAY_CLIENT_ID = window.IZIPAY_CLIENT_ID;
+            }
+            if (window.IZIPAY_NAME !== undefined) {
+                Global.IZIPAY_NAME = window.IZIPAY_NAME;
+            }
+            if (window.IZIPAY_SANDBOX_MODE !== undefined) {
+                Global.IZIPAY_SANDBOX_MODE = window.IZIPAY_SANDBOX_MODE;
+            }
+            if (window.IZIPAY_SUPPORTS_USD !== undefined) {
+                Global.IZIPAY_SUPPORTS_USD = window.IZIPAY_SUPPORTS_USD;
+            }
+            if (window.IZIPAY_COMMISSION !== undefined) {
+                Global.IZIPAY_COMMISSION = window.IZIPAY_COMMISSION;
             }
         }
     };

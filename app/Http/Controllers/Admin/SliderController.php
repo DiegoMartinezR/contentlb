@@ -35,12 +35,58 @@ class SliderController extends BasicController
             }
             $query->update(['is_seo' => false]);
         }
+
+        // Normalizar tag_id, start_date y end_date (cadenas vacías -> null)
+        if (array_key_exists('tag_id', $data)) {
+            $data['tag_id'] = !empty($data['tag_id']) && trim((string) $data['tag_id']) !== ''
+                ? trim((string) $data['tag_id'])
+                : null;
+        }
+        if (array_key_exists('start_date', $data)) {
+            $data['start_date'] = !empty($data['start_date']) && trim((string) $data['start_date']) !== ''
+                ? trim((string) $data['start_date'])
+                : null;
+        }
+        if (array_key_exists('end_date', $data)) {
+            $data['end_date'] = !empty($data['end_date']) && trim((string) $data['end_date']) !== ''
+                ? trim((string) $data['end_date'])
+                : null;
+        }
+
+        // Si está vinculado a una campaña (Tag), sincronizar siempre sus fechas/horas desde el Tag vigente
+        if (!empty($data['tag_id'])) {
+            $tag = \App\Models\Tag::find($data['tag_id']);
+            if ($tag) {
+                $data['start_date'] = $tag->start_date;
+                $data['end_date'] = $tag->end_date;
+            }
+        }
+
         return $data;
+    }
+
+    public function afterSave(Request $request, $jpa, ?bool $isNew)
+    {
+        $this->clearCache();
+        return null;
     }
 
     public function setReactViewProperties(Request $request)
     {
-        return [];
+        $tags = \App\Models\Tag::forItems()
+            ->where('status', true)
+            ->where('visible', true)
+            ->orderBy('name', 'asc')
+            ->get();
+
+        return [
+            'tags' => $tags,
+        ];
+    }
+
+    public function setPaginationInstance(Request $request, string $model)
+    {
+        return $model::with(['tag']);
     }
 
 

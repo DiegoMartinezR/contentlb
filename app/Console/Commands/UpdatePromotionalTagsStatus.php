@@ -29,6 +29,12 @@ class UpdatePromotionalTagsStatus extends Command
     {
         $this->info('Iniciando actualización del estado promocional de tags...');
         
+        // Desvincular automáticamente productos de campañas cuya fecha de fin ya expiró
+        $detached = Tag::detachExpiredCampaignsProducts();
+        if ($detached > 0) {
+            $this->warn("🧹 Se eliminaron automáticamente {$detached} asociaciones de productos de campañas que finalizaron.");
+        }
+
         $force = $this->option('force');
         
         // Obtener todos los tags o solo los promocionales
