@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b837f9c0f0e72fe030d766db3dff4b98",
+    "content-hash": "006cf5c69da4a111feb23b32118fea6e",
     "packages": [
         {
             "name": "brick/math",
@@ -362,58 +362,27 @@
         },
         {
             "name": "culqi/culqi-php",
-            "version": "v2.0.4",
+            "version": "2.0.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/culqi/culqi-php.git",
-                "reference": "2c7fbd7a984142a3febec2664c4005f1364d5087"
+                "reference": "bee1d1a847ad08239ec283b5f1933e2604545593"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/culqi/culqi-php/zipball/2c7fbd7a984142a3febec2664c4005f1364d5087",
-                "reference": "2c7fbd7a984142a3febec2664c4005f1364d5087",
-                "shasum": ""
+                "url": "https://github.com/culqi/culqi-php/archive/refs/tags/v2.0.4.zip"
             },
             "require": {
                 "php": ">=5.6.0",
                 "phpseclib/phpseclib": "~3.0",
                 "rmccue/requests": ">=1.0"
             },
-            "require-dev": {
-                "phpunit/phpunit": "4.4.* || 4.8.*"
-            },
             "type": "library",
             "autoload": {
                 "classmap": [
                     "lib/Culqi/"
                 ]
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Culqi and contributors",
-                    "homepage": "https://github.com/culqi/culqi-php/contributors"
-                }
-            ],
-            "description": "Cliente Culqi API para PHP",
-            "homepage": "https://culqi.com",
-            "keywords": [
-                "api",
-                "client",
-                "culqi",
-                "pagos",
-                "payments",
-                "peru",
-                "php"
-            ],
-            "support": {
-                "issues": "https://github.com/culqi/culqi-php/issues",
-                "source": "https://github.com/culqi/culqi-php/tree/v2.0.4"
-            },
-            "time": "2024-12-03T20:42:31+00:00"
+            }
         },
         {
             "name": "defuse/php-encryption",
@@ -11309,5 +11278,5 @@
         "php": "^8.1"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.9.0"
 }
