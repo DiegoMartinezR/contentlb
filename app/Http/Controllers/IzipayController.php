@@ -613,33 +613,30 @@ class IzipayController extends Controller
             'language' => 'ESP',
         ];
 
-        $searchUrl = "{$baseUrl}/info/v1/Transaction/Search";
+        $searchUrl = "{$baseUrl}/orderinfo/v1/Transaction/Search";
         $searchResponse = Http::withHeaders([
             'Authorization' => "Bearer {$token}",
             'Content-Type' => 'application/json',
             'transactionId' => $txId,
         ])->timeout(25)->post($searchUrl, $searchPayload);
 
-        // Fallback de ruta en caso de versión /order/v1/Transaction/Search
-        if ($searchResponse->status() === 404) {
-            $searchResponse = Http::withHeaders([
-                'Authorization' => "Bearer {$token}",
-                'Content-Type' => 'application/json',
-                'transactionId' => $txId,
-            ])->timeout(25)->post("{$baseUrl}/order/v1/Transaction/Search", $searchPayload);
-        }
-
         $searchJson = $searchResponse->json() ?? [];
         $code = $searchJson['code'] ?? null;
 
         Log::info('Izipay Web Core - Resultado Search Transaction', [
+            'url' => $searchUrl,
+            'http_status' => $searchResponse->status(),
             'orderNumber' => $orderNumber,
             'transactionId' => $txId,
             'code' => $code,
             'response' => $searchJson,
         ]);
 
-        $isApproved = ($code === '00');
+        $orderInfo = $searchJson['response']['order'][0] ?? (is_array($searchJson['response']['order'] ?? null) ? $searchJson['response']['order'] : []);
+        $orderState = strtolower(trim((string) ($orderInfo['stateMessage'] ?? $orderInfo['orderStatus'] ?? '')));
+        $isApproved = ($code === '00') && (
+            $orderState === '' || in_array($orderState, ['autorizado', 'aprobado', 'paid', 'authorised', 'authorized'])
+        );
 
         return [
             'status' => $searchResponse->successful(),
