@@ -5,7 +5,7 @@ import { getActiveCurrency, getExchangeRate, resolveItemPrices, convertPenToActi
 import DeliveryPricesRest from "../../../../Actions/DeliveryPricesRest";
 import CouponsRest from "../../../../Actions/CouponsRest";
 import { processCulqiPayment } from "../../../../Actions/culqiPayment";
-import { processIzipayPayment } from "../../../../Actions/izipayPayment";
+import { processIzipayPayment, getIzipayPaymentAvailability, IZIPAY_YAPE_MAX_PEN, IZIPAY_PLIN_MAX_PEN } from "../../../../Actions/izipayPayment";
 import { processPowerpayPayment } from "../../../../Actions/powerpayPayment";
 import ButtonPrimary from "./ButtonPrimary";
 import ButtonSecondary from "./ButtonSecondary";
@@ -1180,6 +1180,10 @@ export default function ShippingStep({
         finalTotalWithCoupon * (activeCommissionPct / 100)
     );
     const finalTotalWithCommission = roundToTwoDecimals(finalTotalWithCoupon + calculatedCommission);
+    const izipayEstimatedTotal = roundToTwoDecimals(
+        finalTotalWithCoupon + roundToTwoDecimals(finalTotalWithCoupon * (izipayCommission / 100))
+    );
+    const izipayMethods = getIzipayPaymentAvailability(isUsd ? 'USD' : 'PEN', izipayEstimatedTotal);
     const totalDiscounts = roundToTwoDecimals((couponDiscount || 0) + (automaticDiscountTotal || 0));
 
     // Componente Modal de Login
@@ -1606,16 +1610,38 @@ export default function ShippingStep({
                                                         )}
                                                     </div>
                                                     <p className="text-xs text-neutral-600 mt-1">
-                                                        Paga de forma rápida y segura en ventana emergente sin salir de la tienda con Tarjetas de Crédito / Débito y Billeteras Digitales.
+                                                        {izipayMethods.allowPlin
+                                                            ? "Paga de forma rápida y segura en ventana emergente sin salir de la tienda con Tarjetas de Crédito / Débito y Billeteras Digitales."
+                                                            : "Paga de forma rápida y segura en ventana emergente sin salir de la tienda con Tarjetas de Crédito / Débito."}
                                                     </p>
                                                     <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
                                                         <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">Visa</span>
                                                         <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">Mastercard</span>
                                                         <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">Amex</span>
                                                         <span className="inline-flex items-center px-2 py-0.5 rounded bg-white text-[11px] font-semibold text-neutral-700 border border-neutral-300 shadow-2xs">Diners</span>
-                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-purple-50 text-[11px] font-bold text-purple-700 border border-purple-200 shadow-2xs">Yape</span>
-                                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-cyan-50 text-[11px] font-bold text-cyan-700 border border-cyan-200 shadow-2xs">Plin</span>
+                                                        {izipayMethods.allowYape && (
+                                                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-purple-50 text-[11px] font-bold text-purple-700 border border-purple-200 shadow-2xs">Yape</span>
+                                                        )}
+                                                        {izipayMethods.allowPlin && (
+                                                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-cyan-50 text-[11px] font-bold text-cyan-700 border border-cyan-200 shadow-2xs">Plin</span>
+                                                        )}
+                                                        {izipayMethods.allowQr && (
+                                                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 text-[11px] font-bold text-emerald-700 border border-emerald-200 shadow-2xs">QR</span>
+                                                        )}
                                                     </div>
+                                                    {isUsd ? (
+                                                        <p className="text-[11px] text-neutral-500 mt-2">
+                                                            Pagos en dólares (USD) habilitados únicamente con tarjetas de crédito o débito.
+                                                        </p>
+                                                    ) : !izipayMethods.allowPlin ? (
+                                                        <p className="text-[11px] text-neutral-500 mt-2">
+                                                            Por superar S/ {IZIPAY_PLIN_MAX_PEN.toLocaleString('es-PE')}, solo está disponible el pago con tarjeta.
+                                                        </p>
+                                                    ) : !izipayMethods.allowYape ? (
+                                                        <p className="text-[11px] text-neutral-500 mt-2">
+                                                            Yape y QR disponibles hasta S/ {IZIPAY_YAPE_MAX_PEN.toLocaleString('es-PE')}. Puedes pagar con tarjeta o Plin (hasta S/ {IZIPAY_PLIN_MAX_PEN.toLocaleString('es-PE')}).
+                                                        </p>
+                                                    ) : null}
                                                 </div>
                                             </div>
                                             {selectedPaymentMethod === 'izipay' && (

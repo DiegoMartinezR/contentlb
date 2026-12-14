@@ -16,6 +16,7 @@ use App\Helpers\PriceHelper;
 use App\Notifications\PurchaseSummaryNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cookie;
@@ -332,68 +333,96 @@ class IzipayController extends Controller
     }
 
     /**
-     * Marca una orden como PAGADA de forma idempotente (evita duplicidad entre confirmPayment y Webhook IPN).
-     * Descuenta stock, incrementa uso de cupón, registra comisiones y envía correo una única vez.
+     * Marca una orden como PAGADA de forma atómica e idempotente (evita condiciones de carrera entre confirmPayment y Webhook IPN).
+     * Descuenta stock, incrementa uso de cupón y registra comisiones dentro de una transacción con lockForUpdate,
+     * y despacha los correos de confirmación en segundo plano (afterResponse) para responder HTTP 200 de inmediato.
      */
     private function markSaleAsPaid(Sale $sale, string $source = 'Pop-up'): Sale
     {
-        if ($sale->payment_status === 'pagado') {
-            return $sale;
-        }
+        $shouldSendNotifications = false;
 
-        $saleStatusPagado = SaleStatus::getByName('Pagado') ?? SaleStatus::first();
-        $sale->payment_status = 'pagado';
-        if ($saleStatusPagado) {
-            $sale->status_id = $saleStatusPagado->id;
-        }
-        $sale->comment = "Pago procesado exitosamente vía Izipay ({$source})";
-        $sale->save();
+        $updatedSale = DB::transaction(function () use ($sale, $source, &$shouldSendNotifications) {
+            $lockedSale = Sale::where('id', $sale->id)->lockForUpdate()->first();
+            if (!$lockedSale) {
+                return $sale;
+            }
 
-        // Descontar stock en base a los detalles registrados de la orden
-        $details = SaleDetail::where('sale_id', $sale->id)->get();
-        foreach ($details as $detail) {
-            $qty = max(1, (int) $detail->quantity);
-            if ($detail->type === 'combo' && $detail->combo_id) {
-                $combo = Combo::with('items')->find($detail->combo_id);
-                if ($combo && $combo->items) {
-                    foreach ($combo->items as $comboItem) {
-                        if (!$comboItem->stock_unlimited) {
-                            $qtyToDeduct = ($comboItem->pivot->quantity ?? 1) * $qty;
-                            Item::where('id', $comboItem->id)->decrement('stock', $qtyToDeduct);
+            if ($lockedSale->payment_status === 'pagado') {
+                return $lockedSale;
+            }
+
+            $saleStatusPagado = SaleStatus::getByName('Pagado') ?? SaleStatus::first();
+            $lockedSale->payment_status = 'pagado';
+            if ($saleStatusPagado) {
+                $lockedSale->status_id = $saleStatusPagado->id;
+            }
+            $lockedSale->comment = "Pago procesado exitosamente vía Izipay ({$source})";
+            $lockedSale->save();
+
+            // Descontar stock en base a los detalles registrados de la orden
+            $details = SaleDetail::where('sale_id', $lockedSale->id)->get();
+            foreach ($details as $detail) {
+                $qty = max(1, (int) $detail->quantity);
+                if ($detail->type === 'combo' && $detail->combo_id) {
+                    $combo = Combo::with('items')->find($detail->combo_id);
+                    if ($combo && $combo->items) {
+                        foreach ($combo->items as $comboItem) {
+                            if (!$comboItem->stock_unlimited) {
+                                $qtyToDeduct = ($comboItem->pivot->quantity ?? 1) * $qty;
+                                Item::where('id', $comboItem->id)->decrement('stock', $qtyToDeduct);
+                            }
                         }
                     }
+                } elseif ($detail->item_id) {
+                    $itemModel = Item::find($detail->item_id);
+                    if ($itemModel && !$itemModel->stock_unlimited) {
+                        Item::where('id', $itemModel->id)->decrement('stock', $qty);
+                    }
                 }
-            } elseif ($detail->item_id) {
-                $itemModel = Item::find($detail->item_id);
-                if ($itemModel && !$itemModel->stock_unlimited) {
-                    Item::where('id', $itemModel->id)->decrement('stock', $qty);
+            }
+
+            // Registrar ganancias de proveedores
+            if (class_exists(CommissionHelper::class)) {
+                CommissionHelper::recordProviderEarnings($lockedSale);
+            }
+
+            // Incrementar uso del cupón si aplica
+            if (!empty($lockedSale->coupon_code)) {
+                $coupon = Coupon::where('code', $lockedSale->coupon_code)->first();
+                if ($coupon) {
+                    $coupon->incrementUsage();
                 }
             }
+
+            $shouldSendNotifications = true;
+
+            return $lockedSale;
+        });
+
+        // Enviar correos de confirmación después de enviar la respuesta HTTP 200 (no bloquea al webhook ni al checkout)
+        if ($shouldSendNotifications && class_exists(NotificationHelper::class) && class_exists(PurchaseSummaryNotification::class)) {
+            $saleId = $updatedSale->id;
+            dispatch(function () use ($saleId) {
+                try {
+                    $freshSale = Sale::find($saleId);
+                    if (!$freshSale) {
+                        return;
+                    }
+                    $freshDetails = SaleDetail::where('sale_id', $freshSale->id)->get();
+                    NotificationHelper::sendToClientAndAdmin(
+                        $freshSale,
+                        new PurchaseSummaryNotification($freshSale, $freshDetails)
+                    );
+                } catch (\Exception $notifEx) {
+                    Log::warning('Izipay - Error enviando correo de confirmación (afterResponse)', [
+                        'sale_id' => $saleId,
+                        'error' => $notifEx->getMessage(),
+                    ]);
+                }
+            })->afterResponse();
         }
 
-        // Registrar ganancias de proveedores
-        if (class_exists(CommissionHelper::class)) {
-            CommissionHelper::recordProviderEarnings($sale);
-        }
-
-        // Incrementar uso del cupón si aplica
-        if (!empty($sale->coupon_code)) {
-            $coupon = Coupon::where('code', $sale->coupon_code)->first();
-            if ($coupon) {
-                $coupon->incrementUsage();
-            }
-        }
-
-        // Enviar correo de confirmación al cliente y administrador
-        try {
-            if (class_exists(NotificationHelper::class) && class_exists(PurchaseSummaryNotification::class)) {
-                NotificationHelper::sendToClientAndAdmin($sale, new PurchaseSummaryNotification($sale, $details));
-            }
-        } catch (\Exception $notifEx) {
-            Log::warning('Izipay - Error enviando correo de confirmación', ['error' => $notifEx->getMessage()]);
-        }
-
-        return $sale;
+        return $updatedSale;
     }
 
     /**
@@ -508,6 +537,8 @@ class IzipayController extends Controller
                 'token' => $token,
                 'merchantCode' => $credentials['client_id'],
                 'publicKey' => $credentials['public_key'],
+                'keyRSA' => !empty($credentials['rsa_key']) ? $credentials['rsa_key'] : 'RSA',
+                'urlIPN' => url('/api/izipay/webhook'),
                 'transactionId' => $transactionId,
                 'orderNumber' => $orderNumber,
                 'dateTimeTransaction' => $dateTimeTransaction,
@@ -784,9 +815,13 @@ class IzipayController extends Controller
             $credentials = $this->getIzipayCredentials();
             $transactionId = $request->header('transactionId') ?? $request->input('transactionId');
 
-            $payload = $request->all();
+            $rawBody = (string) $request->getContent();
             $payloadHttp = $request->input('payloadHttp');
-            $signature = $request->input('signature');
+            $signature = $request->input('signature')
+                ?? $request->header('signature')
+                ?? $request->header('x-signature')
+                ?? $request->header('hash')
+                ?? $request->header('x-izipay-signature');
 
             // Si payloadHttp viene como string JSON, podemos extraer también datos de allí si faltan en la raíz
             $decodedPayloadHttp = null;
@@ -794,22 +829,7 @@ class IzipayController extends Controller
                 $decodedPayloadHttp = json_decode($payloadHttp, true);
             }
 
-            // 1. Validar autenticidad de la notificación mediante firma HMAC-SHA256 sobre payloadHttp
-            $hashKey = !empty($credentials['hash_key']) ? $credentials['hash_key'] : $credentials['sha256_key'];
-            if (!empty($payloadHttp) && !empty($signature) && !empty($hashKey)) {
-                if (!$this->verifyPayloadSignature((string) $payloadHttp, (string) $signature, $hashKey)) {
-                    Log::critical('Izipay Webhook IPN - Firma HMAC-SHA256 inválida', [
-                        'transactionId' => $transactionId,
-                        'receivedSignature' => $signature,
-                    ]);
-                    return response()->json([
-                        'status' => false,
-                        'message' => 'Invalid signature'
-                    ], 403);
-                }
-            }
-
-            // 2. Extraer campos principales de la notificación de Izipay Web Core
+            // Extraer campos principales de la notificación de Izipay Web Core
             $code = $request->input('code') ?? ($decodedPayloadHttp['code'] ?? null);
             $message = $request->input('message') ?? ($decodedPayloadHttp['message'] ?? '');
             $responseObj = $request->input('response') ?? ($decodedPayloadHttp['response'] ?? []);
@@ -822,12 +842,59 @@ class IzipayController extends Controller
             );
             $stateMessage = (string) ($orderItem['stateMessage'] ?? '');
 
-            Log::info('Izipay Webhook IPN - Notificación recibida', [
+            // 1. Validación estricta de autenticidad (Firma HMAC-SHA256 obligatoria; respaldo vía Search Transaction si falta firma)
+            $hashKey = !empty($credentials['hash_key']) ? $credentials['hash_key'] : $credentials['sha256_key'];
+            $verifiedViaSearch = false;
+
+            if (!empty($signature)) {
+                $dataToVerify = (is_string($payloadHttp) && trim($payloadHttp) !== '') ? $payloadHttp : $rawBody;
+                if (empty($hashKey) || empty($dataToVerify) || !$this->verifyPayloadSignature($dataToVerify, (string) $signature, $hashKey)) {
+                    Log::critical('Izipay Webhook IPN - Firma HMAC-SHA256 inválida', [
+                        'transactionId' => $transactionId,
+                        'orderNumber' => $orderNumber,
+                        'hasHashKey' => !empty($hashKey),
+                        'hasPayloadHttp' => !empty($payloadHttp),
+                        'receivedSignature' => $signature,
+                        'ip' => $request->ip(),
+                    ]);
+                    return response()->json([
+                        'status' => false,
+                        'message' => 'Invalid signature'
+                    ], 403);
+                }
+            } else {
+                // Sin firma en body/headers: no confiar en el payload entrante; solo aceptar si Izipay confirma la orden vía Search Transaction
+                if (!empty($orderNumber)) {
+                    $searchCheck = $this->searchTransaction($orderNumber, $transactionId ? (string) $transactionId : null, $credentials);
+                    if (!empty($searchCheck['approved'])) {
+                        $verifiedViaSearch = true;
+                        Log::info('Izipay Webhook IPN - Notificación sin firma validada activamente vía Search Transaction', [
+                            'transactionId' => $transactionId,
+                            'orderNumber' => $orderNumber,
+                        ]);
+                    }
+                }
+
+                if (!$verifiedViaSearch) {
+                    Log::critical('Izipay Webhook IPN - Notificación rechazada por ausencia de firma HMAC-SHA256 válida', [
+                        'transactionId' => $transactionId,
+                        'orderNumber' => $orderNumber,
+                        'ip' => $request->ip(),
+                    ]);
+                    return response()->json([
+                        'status' => false,
+                        'message' => 'Invalid signature'
+                    ], 403);
+                }
+            }
+
+            Log::info('Izipay Webhook IPN - Notificación autenticada recibida', [
                 'transactionId' => $transactionId,
                 'code' => $code,
                 'orderNumber' => $orderNumber,
                 'stateMessage' => $stateMessage,
                 'message' => $message,
+                'verifiedVia' => $verifiedViaSearch ? 'search_transaction' : 'hmac_signature',
             ]);
 
             if (empty($orderNumber)) {
@@ -837,7 +904,7 @@ class IzipayController extends Controller
                 ], 400);
             }
 
-            // 3. Buscar la orden pre-registrada en la base de datos
+            // 2. Buscar la orden pre-registrada en la base de datos
             $sale = Sale::where('code', $orderNumber)->first();
             if (!$sale) {
                 Log::warning("Izipay Webhook IPN - Orden {$orderNumber} no encontrada en base de datos.");
@@ -848,11 +915,13 @@ class IzipayController extends Controller
                 ], 200);
             }
 
-            // 4. Evaluar si la transacción fue autorizada/aprobada (code === "00")
-            $isApproved = ($code === '00') || in_array(strtolower(trim($stateMessage)), ['autorizado', 'aprobado', 'paid', 'authorised']);
+            // 3. Evaluar si la transacción fue autorizada/aprobada (code === "00" o confirmada por Search Transaction)
+            $isApproved = $verifiedViaSearch
+                || ($code === '00')
+                || in_array(strtolower(trim($stateMessage)), ['autorizado', 'aprobado', 'paid', 'authorised']);
 
             if ($isApproved) {
-                $sale = $this->markSaleAsPaid($sale, 'Webhook IPN');
+                $sale = $this->markSaleAsPaid($sale, $verifiedViaSearch ? 'Webhook IPN + Search Transaction' : 'Webhook IPN');
                 Log::info("Izipay Webhook IPN - Orden {$orderNumber} confirmada como PAGADA exitosamente.");
 
                 return response()->json([

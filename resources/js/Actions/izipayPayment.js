@@ -2,6 +2,38 @@ import { Fetch } from "sode-extend-react";
 import { toast } from "sonner";
 
 /**
+ * Límites máximos por operación en Soles (PEN) para billeteras digitales en Izipay
+ */
+export const IZIPAY_YAPE_MAX_PEN = 2000;
+export const IZIPAY_PLIN_MAX_PEN = 5000;
+
+/**
+ * Determina qué métodos de pago de Izipay corresponden según la moneda y el monto total.
+ * - USD: solo tarjetas (CARD)
+ * - PEN <= S/ 2,000: Tarjetas, QR, Yape y Plin (CARD,QR,YAPE_CODE,PAGO_PUSH)
+ * - PEN > S/ 2,000 y <= S/ 5,000: Tarjetas y Plin (CARD,PAGO_PUSH)
+ * - PEN > S/ 5,000: solo Tarjetas (CARD)
+ */
+export const getIzipayPaymentAvailability = (currency = "PEN", amount = 0) => {
+    const normalizedCurrency = String(currency || "PEN").trim().toUpperCase();
+    const numericAmount = parseFloat(amount || 0);
+    const isPen = normalizedCurrency === "PEN";
+
+    const allowYape = isPen && numericAmount <= IZIPAY_YAPE_MAX_PEN;
+    const allowQr = isPen && numericAmount <= IZIPAY_YAPE_MAX_PEN;
+    const allowPlin = isPen && numericAmount <= IZIPAY_PLIN_MAX_PEN;
+
+    return {
+        currency: normalizedCurrency,
+        amount: numericAmount,
+        allowCards: true,
+        allowYape,
+        allowPlin,
+        allowQr,
+    };
+};
+
+/**
  * Carga dinámicamente el SDK oficial de Izipay Web Core (Nuevo Botón de Pagos)
  */
 const loadIzipayWebCoreSDK = (sandboxMode = true) => {
@@ -161,6 +193,24 @@ export const processIzipayPayment = (request) => {
             const city = String(request.district || request.province || "Lima").trim() || "Lima";
             const state = String(request.province || request.department || "Lima").trim() || "Lima";
 
+            const resolvedCurrency = String(tokenResult.currency || "PEN").trim().toUpperCase();
+            const resolvedAmount = parseFloat(tokenResult.amount || 0);
+            const availability = getIzipayPaymentAvailability(resolvedCurrency, resolvedAmount);
+            const showMethodsEnum = IzipayClass.enums?.showMethods || {};
+            const cardMethod = showMethodsEnum.CARD || "CARD";
+            const qrMethod = showMethodsEnum.QR || "QR";
+            const yapeCodeMethod = showMethodsEnum.YAPE_CODE || "YAPE_CODE";
+            const pagoPushMethod = showMethodsEnum.PAGO_PUSH || "PAGO_PUSH";
+
+            let resolvedPayMethod = `${cardMethod},${qrMethod},${yapeCodeMethod},${pagoPushMethod}`;
+            if (!availability.allowPlin) {
+                // Moneda USD o monto en PEN superior al tope de Plin (S/ 5,000): solo Tarjetas
+                resolvedPayMethod = cardMethod;
+            } else if (!availability.allowYape) {
+                // Moneda PEN entre S/ 2,000.01 y S/ 5,000: Tarjetas y Plin (sin Yape ni QR)
+                resolvedPayMethod = `${cardMethod},${pagoPushMethod}`;
+            }
+
             const iziConfig = {
                 config: {
                     transactionId: tokenResult.transactionId,
@@ -168,12 +218,12 @@ export const processIzipayPayment = (request) => {
                     merchantCode: tokenResult.merchantCode,
                     order: {
                         orderNumber: tokenResult.orderNumber,
-                        currency: tokenResult.currency || "PEN",
+                        currency: resolvedCurrency,
                         amount: String(tokenResult.amount),
                         processType: IzipayClass.enums?.processType?.AUTHORIZATION || "AT",
                         merchantBuyerId: tokenResult.merchantBuyerId || ("MB" + tokenResult.orderNumber),
                         dateTimeTransaction: String(tokenResult.dateTimeTransaction || Date.now() * 1000).slice(0, 16),
-                        payMethod: IzipayClass.enums?.showMethods?.ALL || "all",
+                        payMethod: resolvedPayMethod,
                     },
                     billing: {
                         firstName: firstName,
@@ -212,6 +262,7 @@ export const processIzipayPayment = (request) => {
                         },
                     },
                     urlRedirect: window.location.href,
+                    urlIPN: tokenResult.urlIPN || `${window.location.origin}/api/izipay/webhook`,
                     appearance: {
                         customize: {
                             visibility: {
@@ -310,7 +361,7 @@ export const processIzipayPayment = (request) => {
 
             checkout.LoadForm({
                 authorization: tokenResult.token,
-                keyRSA: "RSA",
+                keyRSA: tokenResult.keyRSA || "RSA",
                 callbackResponse: callbackResponsePayment,
             });
 
