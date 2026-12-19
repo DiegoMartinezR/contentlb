@@ -411,7 +411,7 @@ Route::middleware('auth')->group(function () {
 
   Route::post('/seller/wallet/withdraw', [\App\Http\Controllers\Admin\WithdrawalController::class, 'storeRequest']);
   Route::get('/withdrawal/media/{uuid}', [\App\Http\Controllers\Admin\WithdrawalController::class, 'media']);
-  
+
   Route::get('/sale-statuses/allowed', [\App\Http\Controllers\Admin\SaleStatusController::class, 'allowed']);
 
   // Ruta de exportación sin middleware de permisos
@@ -482,7 +482,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/discount-rules/subcategories/by-ids', [AdminDiscountRulesController::class, 'getSubcategoriesByIds']);
     Route::get('/discount-rules/rule-types', [AdminDiscountRulesController::class, 'getRuleTypes']);
     Route::get('/discount-rules/{id}/usage-stats', [AdminDiscountRulesController::class, 'getUsageStats']);
-    
+
     Route::post('/packaging', [AdminPackagingController::class, 'save']);
     Route::post('/packaging/paginate', [AdminPackagingController::class, 'paginate']);
     Route::patch('/packaging/status', [AdminPackagingController::class, 'status']);
@@ -516,8 +516,8 @@ Route::middleware('auth')->group(function () {
     // Relaciones individuales por producto
     Route::post('/items/sync-related', [ItemController::class, 'syncRelatedItems']);
     Route::get('/items/{id}/manual-related', function ($id) {
-        $item = \App\Models\Item::findOrFail($id);
-        return response()->json(['status' => true, 'data' => $item->manualRelated()->get()]);
+      $item = \App\Models\Item::findOrFail($id);
+      return response()->json(['status' => true, 'data' => $item->manualRelated()->get()]);
     });
 
     Route::post('/coupons', [AdminCouponController::class, 'save']);
@@ -959,7 +959,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/generals', [AdminGeneralController::class, 'save']);
     Route::post('/generals/paginate', [AdminGeneralController::class, 'paginate']);
     Route::post('/generals/visibility', [AdminGeneralController::class, 'updateVisibility']);
-     Route::post('/generals/generate-robots', [AdminGeneralController::class, 'generateRobotsTxt']);
+    Route::post('/generals/generate-robots', [AdminGeneralController::class, 'generateRobotsTxt']);
     Route::post('/generals/generate-sitemap', [AdminGeneralController::class, 'generateSitemap']);
     Route::post('/generals/generate-llms', [AdminGeneralController::class, 'generateLlmsTxt']);
     Route::patch('/generals/status', [AdminGeneralController::class, 'status']);

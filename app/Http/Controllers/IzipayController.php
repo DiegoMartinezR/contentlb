@@ -802,6 +802,25 @@ class IzipayController extends Controller
     }
 
     /**
+     * Registra eventos del Webhook IPN en un archivo dedicado (storage/logs/izipay-ipn.log)
+     * además del log general de Laravel para facilitar auditoría y depuración en vivo.
+     */
+    private function logIpn(string $level, string $message, array $context = []): void
+    {
+        try {
+            $channel = Log::build([
+                'driver' => 'single',
+                'path' => storage_path('logs/izipay-ipn.log'),
+            ]);
+            $channel->{$level}($message, $context);
+        } catch (\Throwable $e) {
+            // Nunca interrumpir el flujo del webhook si falla el archivo de log dedicado
+        }
+
+        Log::{$level}($message, $context);
+    }
+
+    /**
      * Endpoint: POST /api/izipay/webhook
      * Servicio de Notificaciones IPN oficial de Izipay Web Core
      * Documentación: https://developers.izipay.pe/web-core/notifications/
@@ -809,10 +828,19 @@ class IzipayController extends Controller
     public function webhook(Request $request)
     {
         try {
+            $rawBody = (string) $request->getContent();
+            $this->logIpn('info', 'Izipay Webhook IPN - RAW RECIBIDO', [
+                'ip' => $request->ip(),
+                'method' => $request->method(),
+                'url' => $request->fullUrl(),
+                'headers' => $request->headers->all(),
+                'body' => $request->all(),
+                'raw_body' => $rawBody,
+            ]);
+
             $credentials = $this->getIzipayCredentials();
             $transactionId = $request->header('transactionId') ?? $request->input('transactionId');
 
-            $rawBody = (string) $request->getContent();
             $payloadHttp = $request->input('payloadHttp');
             $signature = $request->input('signature')
                 ?? $request->header('signature')
@@ -846,7 +874,7 @@ class IzipayController extends Controller
             if (!empty($signature)) {
                 $dataToVerify = (is_string($payloadHttp) && trim($payloadHttp) !== '') ? $payloadHttp : $rawBody;
                 if (empty($hashKey) || empty($dataToVerify) || !$this->verifyPayloadSignature($dataToVerify, (string) $signature, $hashKey)) {
-                    Log::critical('Izipay Webhook IPN - Firma HMAC-SHA256 inválida', [
+                    $this->logIpn('critical', 'Izipay Webhook IPN - Firma HMAC-SHA256 inválida', [
                         'transactionId' => $transactionId,
                         'orderNumber' => $orderNumber,
                         'hasHashKey' => !empty($hashKey),
@@ -865,7 +893,7 @@ class IzipayController extends Controller
                     $searchCheck = $this->searchTransaction($orderNumber, $transactionId ? (string) $transactionId : null, $credentials);
                     if (!empty($searchCheck['approved'])) {
                         $verifiedViaSearch = true;
-                        Log::info('Izipay Webhook IPN - Notificación sin firma validada activamente vía Search Transaction', [
+                        $this->logIpn('info', 'Izipay Webhook IPN - Notificación sin firma validada activamente vía Search Transaction', [
                             'transactionId' => $transactionId,
                             'orderNumber' => $orderNumber,
                         ]);
@@ -873,7 +901,7 @@ class IzipayController extends Controller
                 }
 
                 if (!$verifiedViaSearch) {
-                    Log::critical('Izipay Webhook IPN - Notificación rechazada por ausencia de firma HMAC-SHA256 válida', [
+                    $this->logIpn('critical', 'Izipay Webhook IPN - Notificación rechazada por ausencia de firma HMAC-SHA256 válida', [
                         'transactionId' => $transactionId,
                         'orderNumber' => $orderNumber,
                         'ip' => $request->ip(),
@@ -885,7 +913,7 @@ class IzipayController extends Controller
                 }
             }
 
-            Log::info('Izipay Webhook IPN - Notificación autenticada recibida', [
+            $this->logIpn('info', 'Izipay Webhook IPN - Notificación autenticada recibida', [
                 'transactionId' => $transactionId,
                 'code' => $code,
                 'orderNumber' => $orderNumber,
@@ -904,7 +932,7 @@ class IzipayController extends Controller
             // 2. Buscar la orden pre-registrada en la base de datos
             $sale = Sale::where('code', $orderNumber)->first();
             if (!$sale) {
-                Log::warning("Izipay Webhook IPN - Orden {$orderNumber} no encontrada en base de datos.");
+                $this->logIpn('warning', "Izipay Webhook IPN - Orden {$orderNumber} no encontrada en base de datos.");
                 return response()->json([
                     'status' => true,
                     'message' => 'Notificación recibida (orden no encontrada en BD).',
@@ -919,7 +947,10 @@ class IzipayController extends Controller
 
             if ($isApproved) {
                 $sale = $this->markSaleAsPaid($sale, $verifiedViaSearch ? 'Webhook IPN + Search Transaction' : 'Webhook IPN');
-                Log::info("Izipay Webhook IPN - Orden {$orderNumber} confirmada como PAGADA exitosamente.");
+                $this->logIpn('info', "Izipay Webhook IPN - Orden {$orderNumber} confirmada como PAGADA exitosamente.", [
+                    'orderNumber' => $sale->code,
+                    'payment_status' => $sale->payment_status,
+                ]);
 
                 return response()->json([
                     'status' => true,
@@ -935,6 +966,12 @@ class IzipayController extends Controller
                 $sale->save();
             }
 
+            $this->logIpn('info', "Izipay Webhook IPN - Notificación de estado no aprobado registrada para orden {$orderNumber}.", [
+                'code' => $code,
+                'stateMessage' => $stateMessage,
+                'message' => $message,
+            ]);
+
             return response()->json([
                 'status' => true,
                 'code' => $code,
@@ -942,7 +979,7 @@ class IzipayController extends Controller
                 'orderNumber' => $orderNumber,
             ], 200);
         } catch (\Exception $e) {
-            Log::error('Izipay Webhook IPN - Error procesando notificación', [
+            $this->logIpn('error', 'Izipay Webhook IPN - Error procesando notificación', [
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);

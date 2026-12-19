@@ -255,13 +255,7 @@ export const processIzipayPayment = (request) => {
                         typeForm: IzipayClass.enums?.typeForm?.POP_UP || "pop-up",
                         container: "#izipay-checkout-container",
                         showButtonProcessForm: false,
-                        redirectUrls: {
-                            onSuccess: window.location.href,
-                            onError: window.location.href,
-                            onCancel: window.location.href,
-                        },
                     },
-                    urlRedirect: window.location.href,
                     urlIPN: tokenResult.urlIPN || `${window.location.origin}/api/izipay/webhook`,
                     appearance: {
                         customize: {
