@@ -1,0 +1,1 @@
+import"./vendor-react-Bwob1zCd.js";import{R as t}from"./AdModalTwenty-kxnrboRj.js";import"./ModalCategoryAttributes-CTphXoZQ.js";import"./RightBar-JTgwYzqS.js";import"./TippyButton-CfXW8dI4.js";import"./index-Bx5UHif0.js";import"./vendor-swiper-CfQ2T0q0.js";import"./___vite-browser-external_commonjs-proxy-tf80dUbN.js";t.setAppElement("#app");

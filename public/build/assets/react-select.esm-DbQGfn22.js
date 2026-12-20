@@ -1,0 +1,1 @@
+import{u as r,S as e,_ as a}from"./useStateManager-7e1e8489.esm-_YA0-EZW.js";import{r as t}from"./vendor-react-Bwob1zCd.js";var s=t.forwardRef(function(s,o){var m=r(s);return t.createElement(e,a({ref:o},m))});export{s as S};

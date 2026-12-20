@@ -536,7 +536,6 @@ class IzipayController extends Controller
                 'status' => true,
                 'token' => $token,
                 'merchantCode' => $credentials['client_id'],
-                'publicKey' => $credentials['public_key'],
                 'keyRSA' => !empty($credentials['rsa_key']) ? $credentials['rsa_key'] : 'RSA',
                 'urlIPN' => url('/api/izipay/webhook'),
                 'transactionId' => $transactionId,

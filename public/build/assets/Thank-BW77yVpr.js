@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/ThankSimple-DpcaGT5X.js","assets/vendor-react-Bwob1zCd.js","assets/Number2Currency-C3F_fQUR.js","assets/General-DX5cHF-O.js","assets/RightBar-JTgwYzqS.js","assets/___vite-browser-external_commonjs-proxy-tf80dUbN.js"])))=>i.map(i=>d[i]);
+import{_ as r}from"./preload-helper-DAHR15QK.js";import{R as e}from"./vendor-react-Bwob1zCd.js";e.lazy(()=>r(()=>import("./ThankSimple-DpcaGT5X.js"),__vite__mapDeps([0,1,2,3,4,5])));

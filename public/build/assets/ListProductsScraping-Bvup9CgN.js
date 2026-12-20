@@ -1,0 +1,1 @@
+import"./vendor-react-Bwob1zCd.js";import"./ModalCategoryAttributes-CTphXoZQ.js";import"./MenuItem-KFeUlbLg.js";import"./vendor-swiper-CfQ2T0q0.js";import"./index-D3JNXldG.js";import"./___vite-browser-external_commonjs-proxy-tf80dUbN.js";

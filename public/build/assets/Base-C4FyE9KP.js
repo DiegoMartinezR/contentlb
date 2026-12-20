@@ -1,0 +1,1 @@
+import"./vendor-react-Bwob1zCd.js";import"./Footer-C4RspT0J.js";import"./TippyButton-CfXW8dI4.js";import"./RightBar-JTgwYzqS.js";import"./MenuItem-KFeUlbLg.js";import"./Menu-DZoUAU2s.js";import"./vendor-swiper-CfQ2T0q0.js";import"./___vite-browser-external_commonjs-proxy-tf80dUbN.js";import"./index-D3JNXldG.js";moment.tz.setDefault("UTC");
